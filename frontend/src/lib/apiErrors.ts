@@ -1,0 +1,109 @@
+import axios from 'axios';
+import { z } from 'zod';
+
+export type FieldErrors = Record<string, string>;
+
+export type ApiErrorInfo = {
+  code: string;
+  message: string;
+  fieldErrors: FieldErrors;
+  traceId?: string;
+  status?: number;
+};
+
+const errorEnvelopeSchema = z.object({
+  success: z.literal(false),
+  error: z.object({
+    code: z.string().min(1),
+    message: z.string(),
+    details: z.unknown().optional(),
+    traceId: z.string().optional(),
+  }),
+});
+
+const fieldViolationSchema = z.object({
+  field: z.string().min(1),
+  message: z.string().min(1),
+});
+
+const FRIENDLY_MESSAGES: Record<string, string> = {
+  EMAIL_ALREADY_REGISTERED: 'An account with this email already exists. Try signing in instead.',
+  INVALID_CREDENTIALS: 'Email or password is incorrect.',
+  CURRENT_PASSWORD_INCORRECT: 'Your current password is incorrect.',
+  VALIDATION_FAILED: 'Please check the highlighted fields and try again.',
+  TOKEN_EXPIRED: 'Your session has expired. Please sign in again.',
+  TOKEN_INVALID: 'Your session is no longer valid. Please sign in again.',
+  ACCESS_DENIED: 'You do not have permission to perform this action.',
+  ACCOUNT_LOCKED: 'This account is temporarily locked. Try again later.',
+  RATE_LIMITED: 'Too many attempts. Wait a moment and try again.',
+  NETWORK_ERROR: 'Unable to reach the server. Check your connection and try again.',
+  UNEXPECTED_ERROR: 'Something went wrong. Please try again.',
+};
+
+function extractFieldErrors(details: unknown): FieldErrors {
+  if (!Array.isArray(details)) {
+    return {};
+  }
+  const fieldErrors: FieldErrors = {};
+  for (const item of details) {
+    const parsed = fieldViolationSchema.safeParse(item);
+    if (!parsed.success) {
+      continue;
+    }
+    const { field, message } = parsed.data;
+    if (fieldErrors[field] === undefined) {
+      fieldErrors[field] = capitalise(message);
+    }
+  }
+  return fieldErrors;
+}
+
+function capitalise(message: string): string {
+  if (message.length === 0) {
+    return message;
+  }
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
+/**
+ * Normalises Axios and backend errors into a safe, readable shape.
+ * Raw server messages, stack traces, and technical Axios text never reach the UI.
+ */
+export function extractApiError(error: unknown): ApiErrorInfo {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    if (error.response === undefined) {
+      return {
+        code: 'NETWORK_ERROR',
+        message: FRIENDLY_MESSAGES.NETWORK_ERROR ?? 'Unable to reach the server.',
+        fieldErrors: {},
+      };
+    }
+
+    const parsedEnvelope = errorEnvelopeSchema.safeParse(error.response.data);
+    if (parsedEnvelope.success) {
+      const { code, details, traceId } = parsedEnvelope.data.error;
+      const message = FRIENDLY_MESSAGES[code] ?? FRIENDLY_MESSAGES.UNEXPECTED_ERROR ?? 'Something went wrong.';
+      return {
+        code,
+        message,
+        fieldErrors: extractFieldErrors(details),
+        ...(traceId !== undefined ? { traceId } : {}),
+        ...(status !== undefined ? { status } : {}),
+      };
+    }
+
+    return {
+      code: 'UNEXPECTED_ERROR',
+      message: FRIENDLY_MESSAGES.UNEXPECTED_ERROR ?? 'Something went wrong. Please try again.',
+      fieldErrors: {},
+      ...(status !== undefined ? { status } : {}),
+    };
+  }
+
+  return {
+    code: 'UNEXPECTED_ERROR',
+    message: FRIENDLY_MESSAGES.UNEXPECTED_ERROR ?? 'Something went wrong. Please try again.',
+    fieldErrors: {},
+  };
+}

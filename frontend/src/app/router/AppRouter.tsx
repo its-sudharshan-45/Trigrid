@@ -1,0 +1,39 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppLayout } from '../layout/AppLayout';
+import { ProtectedRoute } from '../routes/ProtectedRoute';
+import { PublicOnlyRoute } from '../routes/PublicOnlyRoute';
+import { LoginPage } from '../../features/auth/pages/LoginPage';
+import { RegisterPage } from '../../features/auth/pages/RegisterPage';
+import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
+import { SettingsPage } from '../../features/profile/pages/SettingsPage';
+import { useAuthStore } from '../../stores/authStore';
+
+function RootRedirect() {
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const user = useAuthStore((state) => state.user);
+  const isAuthenticated = accessToken !== null && user !== null;
+
+  return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
+}
+
+export function AppRouter() {
+  return (
+    <Routes>
+      <Route path="/" element={<RootRedirect />} />
+
+      <Route element={<PublicOnlyRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

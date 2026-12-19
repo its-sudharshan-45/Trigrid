@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: trigrid-postgres
+    environment:
+      POSTGRES_DB: trigrid
+      POSTGRES_USER: ${TRIGRID_DB_USER:-trigrid}
+      POSTGRES_PASSWORD: ${TRIGRID_DB_PASSWORD:-change-me-local}
+    ports:
+      - "5432:5432"
+    volumes:
+      - trigrid_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TRIGRID_DB_USER:-trigrid} -d trigrid"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: trigrid-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: trigrid-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  trigrid_pgdata:
+

@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: trigrid
+
+  datasource:
+    url: ${TRIGRID_DB_URL:jdbc:postgresql://localhost:5432/trigrid?currentSchema=trigrid}
+    username: ${TRIGRID_DB_USER:trigrid}
+    password: ${TRIGRID_DB_PASSWORD:change-me-local}
+    hikari:
+      maximum-pool-size: ${TRIGRID_DB_POOL_SIZE:8}
+      minimum-idle: 2
+      connection-timeout: 10000
+      max-lifetime: 1500000
+
+  flyway:
+    enabled: true
+    url: ${TRIGRID_FLYWAY_URL:${TRIGRID_DB_URL:jdbc:postgresql://localhost:5432/trigrid?currentSchema=trigrid}}
+    user: ${TRIGRID_FLYWAY_USER:${TRIGRID_DB_USER:trigrid}}
+    password: ${TRIGRID_FLYWAY_PASSWORD:${TRIGRID_DB_PASSWORD:change-me-local}}
+    schemas: trigrid
+    default-schema: trigrid
+    create-schemas: true
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: trigrid
+
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: false
+
+server:
+  port: ${PORT:8080}
+  error:
+    whitelabel:
+      enabled: false
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+trigrid:
+  queue: ${TRIGRID_QUEUE:inprocess}
+  public-base-url: ${TRIGRID_PUBLIC_BASE_URL:http://localhost:8080}
+  cors:
+    allowed-origins: ${TRIGRID_CORS_ORIGINS:http://localhost:5173}
+  jwt:
+    secret: ${TRIGRID_JWT_SECRET:}
+    access-ttl-minutes: ${TRIGRID_JWT_ACCESS_TTL_MINUTES:30}
+    issuer: trigrid
+  encryption:
+    key: ${TRIGRID_ENCRYPTION_KEY:}
+    key-version: ${TRIGRID_ENCRYPTION_KEY_VERSION:1}
+  rate-limits:
+    enabled: ${TRIGRID_RATE_LIMITS_ENABLED:true}
+  ai:
+    api-key: ${TRIGRID_LLM_API_KEY:}
+    model: ${TRIGRID_LLM_MODEL:}
+

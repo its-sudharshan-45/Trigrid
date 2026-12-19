@@ -1,0 +1,27 @@
+spring:
+  datasource:
+    url: ${TRIGRID_DB_URL}
+    username: ${TRIGRID_DB_USER}
+    password: ${TRIGRID_DB_PASSWORD}
+  flyway:
+    url: ${TRIGRID_FLYWAY_URL:${TRIGRID_DB_URL}}
+    user: ${TRIGRID_FLYWAY_USER:${TRIGRID_DB_USER}}
+    password: ${TRIGRID_FLYWAY_PASSWORD:${TRIGRID_DB_PASSWORD}}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+trigrid:
+  jwt:
+    secret: ${TRIGRID_JWT_SECRET}
+  encryption:
+    key: ${TRIGRID_ENCRYPTION_KEY}
+  cors:
+    allowed-origins: ${TRIGRID_CORS_ORIGINS}
+  public-base-url: ${TRIGRID_PUBLIC_BASE_URL}
+  rate-limits:
+    enabled: true
+
