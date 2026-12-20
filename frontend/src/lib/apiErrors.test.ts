@@ -79,6 +79,35 @@ describe('extractApiError', () => {
     ).toBe('Your current password is incorrect.');
   });
 
+  it('explains workflow conflicts and missing workflows', () => {
+    expect(
+      extractApiError(
+        axiosErrorWith(409, {
+          success: false,
+          error: { code: 'WORKFLOW_NAME_TAKEN', message: 'Workflow name is already in use.' },
+        }),
+      ).message,
+    ).toBe('A workflow with this name already exists.');
+
+    expect(
+      extractApiError(
+        axiosErrorWith(404, {
+          success: false,
+          error: { code: 'WORKFLOW_NOT_FOUND', message: 'Workflow not found.' },
+        }),
+      ).message,
+    ).toBe('This workflow could not be found. It may have been deleted.');
+
+    expect(
+      extractApiError(
+        axiosErrorWith(409, {
+          success: false,
+          error: { code: 'VERSION_CONFLICT', message: 'Workflow version conflict.' },
+        }),
+      ).message,
+    ).toBe('This workflow changed while you were editing. Reload and try again.');
+  });
+
   it('handles network failures and unknown payloads without leaking raw details', () => {
     const network = extractApiError(new AxiosError('Network Error', 'ERR_NETWORK'));
     expect(network.code).toBe('NETWORK_ERROR');

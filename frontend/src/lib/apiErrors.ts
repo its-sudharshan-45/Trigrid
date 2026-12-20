@@ -36,6 +36,12 @@ const FRIENDLY_MESSAGES: Record<string, string> = {
   ACCESS_DENIED: 'You do not have permission to perform this action.',
   ACCOUNT_LOCKED: 'This account is temporarily locked. Try again later.',
   RATE_LIMITED: 'Too many attempts. Wait a moment and try again.',
+  WORKFLOW_NOT_FOUND: 'This workflow could not be found. It may have been deleted.',
+  WORKFLOW_NAME_TAKEN: 'A workflow with this name already exists.',
+  WORKFLOW_INVALID: 'The workflow definition is invalid. Check its nodes and connections.',
+  VERSION_CONFLICT: 'This workflow changed while you were editing. Reload and try again.',
+  WORKFLOW_NOT_ACTIVE: 'This workflow is not active.',
+  INVALID_STATE_TRANSITION: 'This action is not allowed in the workflow’s current state.',
   NETWORK_ERROR: 'Unable to reach the server. Check your connection and try again.',
   UNEXPECTED_ERROR: 'Something went wrong. Please try again.',
 };

@@ -43,10 +43,34 @@ class OpenApiContractIT extends IntegrationTestBase {
         assertThat(liveSpec.path("paths").has("/api/auth/me")).isTrue();
         assertThat(liveSpec.path("paths").has("/api/users/me")).isTrue();
         assertThat(liveSpec.path("paths").has("/api/users/me/password")).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows/get").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows/post").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/get").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/put").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/delete").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1activate/post").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1deactivate/post").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions/get").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions~1{n}/get").isObject()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions~1{n}~1restore/post").isObject())
+                .isTrue();
         assertThat(liveSpec.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asText())
                 .isEqualTo("bearer");
         assertThat(liveSpec.at("/paths/~1api~1auth~1me/get/security").isArray()).isTrue();
         assertThat(liveSpec.at("/paths/~1api~1users~1me/put/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows/get/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows/post/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/get/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/put/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}/delete/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1activate/post/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1deactivate/post/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions/get/security").isArray()).isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions~1{n}/get/security").isArray())
+                .isTrue();
+        assertThat(liveSpec.at("/paths/~1api~1workflows~1{id}~1versions~1{n}~1restore/post/security")
+                        .isArray())
+                .isTrue();
         assertThat(liveSpec.at("/paths/~1api~1auth~1login/post/security").isMissingNode()).isTrue();
         assertThat(liveSpec.at("/paths/~1api~1auth~1register/post/security").isMissingNode()).isTrue();
 

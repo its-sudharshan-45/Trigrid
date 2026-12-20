@@ -29,5 +29,13 @@ class ArchitectureTest {
                 .should().beFreeOfCycles()
                 .check(classes);
     }
+
+    @Test
+    void controllers_mustNotDependOnRepositories() {
+        noClasses()
+                .that().haveSimpleNameEndingWith("Controller")
+                .should().dependOnClassesThat().haveSimpleNameEndingWith("Repository")
+                .check(classes);
+    }
 }
 

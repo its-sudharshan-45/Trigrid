@@ -2,6 +2,11 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import type { AxiosResponse } from 'axios';
 import { render } from '@testing-library/react';
 import { App } from '../App';
+import type {
+  CreatedWorkflow,
+  WorkflowPagination,
+  WorkflowSummary,
+} from '../features/workflows/api/workflowApi';
 import { useAuthStore } from '../stores/authStore';
 import type { AuthUser } from '../stores/authStore';
 
@@ -13,6 +18,8 @@ export const TEST_USER: AuthUser = {
 };
 
 export const TEST_TOKEN = 'test-access-token';
+
+export const TEST_WORKFLOW_ID = '22222222-2222-4222-8222-222222222222';
 
 export function resetAuthState() {
   useAuthStore.setState({ accessToken: null, user: null });
@@ -92,6 +99,51 @@ export function userEnvelope(user: AuthUser = TEST_USER) {
       email: user.email,
       fullName: user.fullName,
       role: user.role,
+    },
+    timestamp: '2026-12-19T10:00:00Z',
+  };
+}
+
+export function workflowSummary(overrides: Partial<WorkflowSummary> = {}): WorkflowSummary {
+  return {
+    id: TEST_WORKFLOW_ID,
+    name: 'Customer onboarding',
+    description: 'Welcome new customers',
+    status: 'ACTIVE',
+    triggerType: 'WEBHOOK',
+    latestVersion: 2,
+    updatedAt: '2026-12-19T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function workflowListEnvelope(
+  items: WorkflowSummary[],
+  pagination: WorkflowPagination = {
+    page: 0,
+    size: 10,
+    totalElements: items.length,
+    totalPages: items.length === 0 ? 0 : 1,
+  },
+) {
+  return {
+    success: true as const,
+    data: items,
+    pagination,
+    timestamp: '2026-12-19T10:00:00Z',
+  };
+}
+
+export function createdWorkflowEnvelope(overrides: Partial<CreatedWorkflow> = {}) {
+  return {
+    success: true as const,
+    data: {
+      id: TEST_WORKFLOW_ID,
+      name: 'Customer onboarding',
+      status: 'DRAFT' as const,
+      latestVersion: 1,
+      createdAt: '2026-12-19T10:00:00Z',
+      ...overrides,
     },
     timestamp: '2026-12-19T10:00:00Z',
   };
