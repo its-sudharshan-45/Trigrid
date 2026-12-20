@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/workflows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put: operations["update"];
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/me": {
         parameters: {
             query?: never;
@@ -30,6 +46,70 @@ export interface paths {
         get?: never;
         put: operations["changePassword"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{id}/versions/{n}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -68,6 +148,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflows/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{id}/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -88,12 +200,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        UpdateProfileRequest: {
-            fullName: string;
+        JsonNode: Record<string, never>;
+        UpdateWorkflowRequest: {
+            name: string;
+            description?: string;
+            changeNote?: string;
+            /** Format: int32 */
+            baseVersion: number;
+            definition: components["schemas"]["JsonNode"];
         };
-        ApiResponseUserResponse: {
+        ApiResponseWorkflowSummaryResponse: {
             success?: boolean;
-            data?: components["schemas"]["UserResponse"];
+            data?: components["schemas"]["WorkflowSummaryResponse"];
             pagination?: components["schemas"]["PaginationMeta"];
             error?: components["schemas"]["ErrorDetail"];
             /** Format: date-time */
@@ -115,6 +233,32 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        WorkflowSummaryResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "INACTIVE";
+            /** @enum {string} */
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT";
+            /** Format: int32 */
+            latestVersion?: number;
+            lastExecutionStatus?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        UpdateProfileRequest: {
+            fullName: string;
+        };
+        ApiResponseUserResponse: {
+            success?: boolean;
+            data?: components["schemas"]["UserResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
         UserResponse: {
             /** Format: uuid */
             id?: string;
@@ -125,6 +269,124 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        CreateWorkflowRequest: {
+            name: string;
+            description?: string;
+            definition: components["schemas"]["JsonNode"];
+        };
+        ApiResponseWorkflowCreatedResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowCreatedResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        WebhookInfo: {
+            url?: string;
+            tokenShownOnce?: boolean;
+        };
+        WorkflowCreatedResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "INACTIVE";
+            /** Format: int32 */
+            latestVersion?: number;
+            webhook?: components["schemas"]["WebhookInfo"];
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        RestoreWorkflowVersionRequest: {
+            changeNote?: string;
+        };
+        ApiResponseWorkflowVersionResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowVersionResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        WorkflowDefinition: {
+            /** Format: int32 */
+            schemaVersion?: number;
+            settings?: components["schemas"]["WorkflowSettings"];
+            nodes?: components["schemas"]["WorkflowNode"][];
+            edges?: components["schemas"]["WorkflowEdge"][];
+        };
+        WorkflowEdge: {
+            id?: string;
+            source?: string;
+            target?: string;
+            sourceHandle?: string;
+        };
+        WorkflowNode: {
+            id?: string;
+            type?: string;
+            position?: components["schemas"]["WorkflowPosition"];
+            data?: components["schemas"]["WorkflowNodeData"];
+        };
+        WorkflowNodeData: {
+            label?: string;
+            config?: components["schemas"]["JsonNode"];
+            retry?: components["schemas"]["WorkflowRetryPolicy"];
+        };
+        WorkflowPosition: {
+            /** Format: double */
+            x?: number;
+            /** Format: double */
+            y?: number;
+        };
+        WorkflowRetryPolicy: {
+            /** Format: int32 */
+            maxRetries?: number;
+            /** Format: int64 */
+            initialDelayMs?: number;
+            /** Format: double */
+            multiplier?: number;
+            /** Format: int64 */
+            maxDelayMs?: number;
+            /** Format: double */
+            jitter?: number;
+        };
+        WorkflowSettings: {
+            /** Format: int32 */
+            timeoutSeconds?: number;
+            retryPolicy?: components["schemas"]["WorkflowRetryPolicy"];
+        };
+        WorkflowVersionResponse: {
+            /** Format: int32 */
+            number?: number;
+            changeNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            schemaVersion?: number;
+            definition?: components["schemas"]["WorkflowDefinition"];
+            isActive?: boolean;
+        };
+        ApiResponseWorkflowStatusResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowStatusResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        WorkflowStatusResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "INACTIVE";
+            /** Format: int32 */
+            activeVersion?: number;
+        };
+        ActivateWorkflowRequest: {
+            /** Format: int32 */
+            version?: number;
         };
         RegisterRequest: {
             email: string;
@@ -174,6 +436,61 @@ export interface components {
             expiresIn?: number;
             user?: components["schemas"]["AuthUserResponse"];
         };
+        ApiResponseListWorkflowSummaryResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowSummaryResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ApiResponseWorkflowResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        TriggerInfo: {
+            /** @enum {string} */
+            type?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT";
+            enabled?: boolean;
+        };
+        WorkflowResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "INACTIVE";
+            /** Format: int32 */
+            latestVersion?: number;
+            /** Format: int32 */
+            activeVersion?: number;
+            definition?: components["schemas"]["WorkflowDefinition"];
+            trigger?: components["schemas"]["TriggerInfo"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ApiResponseListWorkflowVersionSummaryResponse: {
+            success?: boolean;
+            data?: components["schemas"]["WorkflowVersionSummaryResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        WorkflowVersionSummaryResponse: {
+            /** Format: int32 */
+            number?: number;
+            changeNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            isActive?: boolean;
+        };
         ApiResponseAuthUserResponse: {
             success?: boolean;
             data?: components["schemas"]["AuthUserResponse"];
@@ -191,6 +508,74 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowResponse"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowSummaryResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getProfile: {
         parameters: {
             query?: never;
@@ -257,6 +642,131 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                status?: "DRAFT" | "ACTIVE" | "INACTIVE";
+                q?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWorkflowSummaryResponse"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowCreatedResponse"];
+                };
+            };
+        };
+    };
+    restoreVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreWorkflowVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowVersionResponse"];
+                };
+            };
+        };
+    };
+    deactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowStatusResponse"];
+                };
+            };
+        };
+    };
+    activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ActivateWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowStatusResponse"];
+                };
+            };
+        };
+    };
     register: {
         parameters: {
             query?: never;
@@ -301,6 +811,51 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseLoginResponse"];
+                };
+            };
+        };
+    };
+    listVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWorkflowVersionSummaryResponse"];
+                };
+            };
+        };
+    };
+    getVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkflowVersionResponse"];
                 };
             };
         };

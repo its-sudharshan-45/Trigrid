@@ -1,0 +1,34 @@
+package com.trigrid.workflow;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+
+/**
+ * Persistence access for owned workflows.
+ *
+ * <p>Every lookup for a user-facing operation must include the owner ID and exclude
+ * soft-deleted rows. The inherited unscoped CRUD methods exist only for framework
+ * support and must not be used to load or mutate a user's workflow. Dynamic list
+ * filtering uses specifications that always bind the owner ID and deleted filter.</p>
+ */
+public interface WorkflowRepository
+        extends JpaRepository<Workflow, UUID>, JpaSpecificationExecutor<Workflow> {
+
+    Optional<Workflow> findByIdAndOwnerIdAndDeletedAtIsNull(UUID id, UUID ownerId);
+
+    Page<Workflow> findByOwnerIdAndDeletedAtIsNull(UUID ownerId, Pageable pageable);
+
+    Page<Workflow> findByOwnerIdAndStatusAndDeletedAtIsNull(
+            UUID ownerId, WorkflowStatus status, Pageable pageable);
+
+    boolean existsByOwnerIdAndNameIgnoreCaseAndDeletedAtIsNull(UUID ownerId, String name);
+
+    boolean existsByOwnerIdAndNameIgnoreCaseAndIdNotAndDeletedAtIsNull(
+            UUID ownerId, String name, UUID excludedId);
+
+    long countByOwnerIdAndStatusAndDeletedAtIsNull(UUID ownerId, WorkflowStatus status);
+}

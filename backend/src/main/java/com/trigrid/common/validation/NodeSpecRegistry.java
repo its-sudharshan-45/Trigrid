@@ -24,6 +24,8 @@ public final class NodeSpecRegistry {
             "ACTION_DELAY",
             "ACTION_LOG");
 
+    public static final Set<String> SUPPORTED_APP_EVENTS = Set.of("USER_REGISTERED");
+
     private NodeSpecRegistry() {}
 
     public static boolean isSupportedType(String type) {

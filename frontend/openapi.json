@@ -10,6 +10,95 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/workflows/{id}" : {
+      "get" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "update",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateWorkflowRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "delete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/users/me" : {
       "get" : {
         "tags" : [ "user-controller" ],
@@ -84,6 +173,213 @@
         } ]
       }
     },
+    "/api/workflows" : {
+      "get" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "list",
+        "parameters" : [ {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "INACTIVE" ]
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListWorkflowSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateWorkflowRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowCreatedResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/workflows/{id}/versions/{n}/restore" : {
+      "post" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "restoreVersion",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "n",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RestoreWorkflowVersionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowVersionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/workflows/{id}/deactivate" : {
+      "post" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "deactivate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/workflows/{id}/activate" : {
+      "post" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "activate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ActivateWorkflowRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/auth/register" : {
       "post" : {
         "tags" : [ "auth-controller" ],
@@ -140,6 +436,74 @@
         }
       }
     },
+    "/api/workflows/{id}/versions" : {
+      "get" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "listVersions",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListWorkflowVersionSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/workflows/{id}/versions/{n}" : {
+      "get" : {
+        "tags" : [ "workflow-controller" ],
+        "operationId" : "getVersion",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "n",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseWorkflowVersionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/auth/me" : {
       "get" : {
         "tags" : [ "auth-controller" ],
@@ -164,25 +528,46 @@
   },
   "components" : {
     "schemas" : {
-      "UpdateProfileRequest" : {
-        "required" : [ "fullName" ],
+      "JsonNode" : {
+        "type" : "object"
+      },
+      "UpdateWorkflowRequest" : {
+        "required" : [ "baseVersion", "definition", "name" ],
         "type" : "object",
         "properties" : {
-          "fullName" : {
-            "maxLength" : 120,
-            "minLength" : 2,
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
             "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "changeNote" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "baseVersion" : {
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/JsonNode"
           }
         }
       },
-      "ApiResponseUserResponse" : {
+      "ApiResponseWorkflowSummaryResponse" : {
         "type" : "object",
         "properties" : {
           "success" : {
             "type" : "boolean"
           },
           "data" : {
-            "$ref" : "#/components/schemas/UserResponse"
+            "$ref" : "#/components/schemas/WorkflowSummaryResponse"
           },
           "pagination" : {
             "$ref" : "#/components/schemas/PaginationMeta"
@@ -234,6 +619,72 @@
           }
         }
       },
+      "WorkflowSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "INACTIVE" ]
+          },
+          "triggerType" : {
+            "type" : "string",
+            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT" ]
+          },
+          "latestVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lastExecutionStatus" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "UpdateProfileRequest" : {
+        "required" : [ "fullName" ],
+        "type" : "object",
+        "properties" : {
+          "fullName" : {
+            "maxLength" : 120,
+            "minLength" : 2,
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseUserResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/UserResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "UserResponse" : {
         "type" : "object",
         "properties" : {
@@ -265,6 +716,311 @@
             "maxLength" : 72,
             "minLength" : 10,
             "type" : "string"
+          }
+        }
+      },
+      "CreateWorkflowRequest" : {
+        "required" : [ "definition", "name" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          }
+        }
+      },
+      "ApiResponseWorkflowCreatedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/WorkflowCreatedResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WebhookInfo" : {
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          },
+          "tokenShownOnce" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "WorkflowCreatedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "INACTIVE" ]
+          },
+          "latestVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "webhook" : {
+            "$ref" : "#/components/schemas/WebhookInfo"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "RestoreWorkflowVersionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "changeNote" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseWorkflowVersionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/WorkflowVersionResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WorkflowDefinition" : {
+        "type" : "object",
+        "properties" : {
+          "schemaVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/WorkflowSettings"
+          },
+          "nodes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowNode"
+            }
+          },
+          "edges" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowEdge"
+            }
+          }
+        }
+      },
+      "WorkflowEdge" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "sourceHandle" : {
+            "type" : "string"
+          }
+        }
+      },
+      "WorkflowNode" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "position" : {
+            "$ref" : "#/components/schemas/WorkflowPosition"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/WorkflowNodeData"
+          }
+        }
+      },
+      "WorkflowNodeData" : {
+        "type" : "object",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "config" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "retry" : {
+            "$ref" : "#/components/schemas/WorkflowRetryPolicy"
+          }
+        }
+      },
+      "WorkflowPosition" : {
+        "type" : "object",
+        "properties" : {
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "WorkflowRetryPolicy" : {
+        "type" : "object",
+        "properties" : {
+          "maxRetries" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "initialDelayMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "multiplier" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "maxDelayMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "jitter" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "WorkflowSettings" : {
+        "type" : "object",
+        "properties" : {
+          "timeoutSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "retryPolicy" : {
+            "$ref" : "#/components/schemas/WorkflowRetryPolicy"
+          }
+        }
+      },
+      "WorkflowVersionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "changeNote" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "schemaVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/WorkflowDefinition"
+          },
+          "isActive" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ApiResponseWorkflowStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/WorkflowStatusResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WorkflowStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "INACTIVE" ]
+          },
+          "activeVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ActivateWorkflowRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -400,6 +1156,147 @@
           },
           "user" : {
             "$ref" : "#/components/schemas/AuthUserResponse"
+          }
+        }
+      },
+      "ApiResponseListWorkflowSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowSummaryResponse"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseWorkflowResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/WorkflowResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "TriggerInfo" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT" ]
+          },
+          "enabled" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "WorkflowResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "INACTIVE" ]
+          },
+          "latestVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "activeVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/WorkflowDefinition"
+          },
+          "trigger" : {
+            "$ref" : "#/components/schemas/TriggerInfo"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseListWorkflowVersionSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowVersionSummaryResponse"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WorkflowVersionSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "changeNote" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "isActive" : {
+            "type" : "boolean"
           }
         }
       },

@@ -6,6 +6,7 @@ import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { RegisterPage } from '../../features/auth/pages/RegisterPage';
 import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
 import { SettingsPage } from '../../features/profile/pages/SettingsPage';
+import { WorkflowsPage } from '../../features/workflows/pages/WorkflowsPage';
 import { useAuthStore } from '../../stores/authStore';
 
 function RootRedirect() {
@@ -29,6 +30,7 @@ export function AppRouter() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/workflows" element={<WorkflowsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
