@@ -5,6 +5,10 @@ import { PublicOnlyRoute } from '../routes/PublicOnlyRoute';
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { RegisterPage } from '../../features/auth/pages/RegisterPage';
 import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
+import { WorkflowEditorPage } from '../../features/editor/pages/WorkflowEditorPage';
+import { ExecutionDetailPage } from '../../features/executions/pages/ExecutionDetailPage';
+import { ExecutionsPage } from '../../features/executions/pages/ExecutionsPage';
+import { IntegrationsPage } from '../../features/integrations/pages/IntegrationsPage';
 import { SettingsPage } from '../../features/profile/pages/SettingsPage';
 import { WorkflowsPage } from '../../features/workflows/pages/WorkflowsPage';
 import { useAuthStore } from '../../stores/authStore';
@@ -28,9 +32,14 @@ export function AppRouter() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/workflows/:workflowId/editor" element={<WorkflowEditorPage />} />
+
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/workflows" element={<WorkflowsPage />} />
+          <Route path="/executions" element={<ExecutionsPage />} />
+          <Route path="/executions/:executionId" element={<ExecutionDetailPage />} />
+          <Route path="/integrations" element={<IntegrationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

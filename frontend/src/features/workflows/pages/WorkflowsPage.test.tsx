@@ -9,9 +9,21 @@ import {
   currentPath,
   renderAppAt,
   resetAuthState,
+  TEST_WORKFLOW_ID,
   workflowListEnvelope,
   workflowSummary,
 } from '../../../test/testUtils';
+
+const CREATED_WEBHOOK_URL = 'https://api.trigrid.test/api/webhooks/wh_123';
+
+const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+function stubClipboard(value: unknown) {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value,
+  });
+}
 
 function submitCreateDialog() {
   const dialog = screen.getByRole('dialog', { name: 'Create workflow' });
@@ -27,6 +39,11 @@ describe('WorkflowsPage', () => {
     cleanup();
     vi.restoreAllMocks();
     resetAuthState();
+    if (originalClipboardDescriptor === undefined) {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    } else {
+      Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
+    }
   });
 
   it('renders workflow rows with status badges, trigger labels, and versions', async () => {
@@ -58,6 +75,9 @@ describe('WorkflowsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Workflows' })).toBeInTheDocument();
     expect(await screen.findByText('Customer onboarding')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Customer onboarding' }),
+    ).toHaveAttribute('href', `/workflows/${TEST_WORKFLOW_ID}/editor`);
     expect(getSpy).toHaveBeenCalledWith('/workflows', { params: { page: 0, size: 10 } });
 
     const table = screen.getByRole('table');
@@ -203,6 +223,8 @@ describe('WorkflowsPage', () => {
 
   it('creates a workflow from the default definition and shows the one-time webhook URL', async () => {
     authenticate();
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    stubClipboard({ writeText });
     const getSpy = vi
       .spyOn(apiClient, 'get')
       .mockResolvedValue(axiosResponse(workflowListEnvelope([])));
@@ -211,7 +233,7 @@ describe('WorkflowsPage', () => {
         createdWorkflowEnvelope({
           name: 'Customer onboarding',
           webhook: {
-            url: 'https://api.trigrid.test/api/webhooks/wh_123',
+            url: CREATED_WEBHOOK_URL,
             tokenShownOnce: true,
           },
         }),
@@ -251,13 +273,27 @@ describe('WorkflowsPage', () => {
     });
 
     expect(await screen.findByText(/shown only once/i)).toBeInTheDocument();
-    expect(
-      screen.getByText('https://api.trigrid.test/api/webhooks/wh_123'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(CREATED_WEBHOOK_URL)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(getSpy).toHaveBeenCalledTimes(2);
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy webhook URL' }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(CREATED_WEBHOOK_URL);
+    });
+    expect(await screen.findByText('Copied to clipboard.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(JSON.stringify(localStorage)).not.toContain(CREATED_WEBHOOK_URL);
+    expect(JSON.stringify(sessionStorage)).not.toContain(CREATED_WEBHOOK_URL);
+
+    cleanup();
+    renderAppAt('/workflows');
+
+    expect(await screen.findByText('No workflows yet.')).toBeInTheDocument();
+    expect(screen.queryByText(CREATED_WEBHOOK_URL)).not.toBeInTheDocument();
   });
 
   it('maps a duplicate workflow name to a friendly dialog error', async () => {

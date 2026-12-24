@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
@@ -13,6 +14,7 @@ import type {
   WorkflowTriggerType,
 } from '../api/workflowApi';
 import { CreateWorkflowDialog } from '../components/CreateWorkflowDialog';
+import { WebhookUrlNotice } from '../components/WebhookUrlNotice';
 import { WorkflowStatusBadge } from '../components/WorkflowStatusBadge';
 
 const PAGE_SIZE = 10;
@@ -61,12 +63,16 @@ export function WorkflowsPage() {
   const [createdNotice, setCreatedNotice] = useState<CreatedNotice | null>(null);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === query) {
+      return undefined;
+    }
     const timeout = window.setTimeout(() => {
-      setQuery(searchInput.trim());
+      setQuery(trimmed);
       setPage(0);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timeout);
-  }, [searchInput]);
+  }, [searchInput, query]);
 
   useEffect(() => {
     let active = true;
@@ -148,17 +154,7 @@ export function WorkflowsPage() {
         <Alert tone="success">
           <p className="font-medium">Workflow “{createdNotice.name}” created.</p>
           {createdNotice.webhookUrl !== undefined ? (
-            <div className="mt-2 space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wide">
-                Webhook URL — shown only once
-              </p>
-              <code className="block break-all rounded-lg border border-emerald-500/30 bg-slate-950/60 px-3 py-2 font-mono text-xs text-emerald-100">
-                {createdNotice.webhookUrl}
-              </code>
-              <p className="text-xs">
-                Copy this URL now. The token cannot be displayed again after you leave this page.
-              </p>
-            </div>
+            <WebhookUrlNotice key={createdNotice.webhookUrl} url={createdNotice.webhookUrl} />
           ) : null}
         </Alert>
       ) : null}
@@ -272,7 +268,13 @@ export function WorkflowsPage() {
                     className="border-b border-slate-800/70 last:border-b-0 hover:bg-slate-800/30"
                   >
                     <td className="px-4 py-3">
-                      <p className="font-medium text-white">{item.name}</p>
+                      <Link
+                        to={`/workflows/${item.id}/editor`}
+                        state={{ workflowName: item.name }}
+                        className="font-medium text-white underline-offset-4 hover:text-cyan-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+                      >
+                        {item.name}
+                      </Link>
                       {item.description !== undefined && item.description !== '' ? (
                         <p className="mt-0.5 max-w-md truncate text-xs text-slate-400">
                           {item.description}

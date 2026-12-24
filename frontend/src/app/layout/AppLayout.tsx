@@ -35,6 +35,12 @@ export function AppLayout() {
             <NavLink to="/workflows" className={NAV_LINK_CLASSES}>
               Workflows
             </NavLink>
+            <NavLink to="/executions" className={NAV_LINK_CLASSES}>
+              Executions
+            </NavLink>
+            <NavLink to="/integrations" className={NAV_LINK_CLASSES}>
+              Integrations
+            </NavLink>
             <NavLink to="/settings" className={NAV_LINK_CLASSES}>
               Settings
             </NavLink>
