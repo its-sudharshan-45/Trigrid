@@ -1,11 +1,15 @@
 package com.trigrid.workflow;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Persistence access for owned workflows.
@@ -31,4 +35,17 @@ public interface WorkflowRepository
             UUID ownerId, String name, UUID excludedId);
 
     long countByOwnerIdAndStatusAndDeletedAtIsNull(UUID ownerId, WorkflowStatus status);
+
+    List<Workflow> findByIdInAndOwnerIdAndDeletedAtIsNull(Collection<UUID> ids, UUID ownerId);
+
+    boolean existsByIdAndOwnerIdAndDeletedAtIsNull(UUID id, UUID ownerId);
+
+    @Query("""
+            select w
+            from Workflow w
+            left join fetch w.activeVersion
+            where w.id = :workflowId
+              and w.deletedAt is null
+            """)
+    Optional<Workflow> findRuntimeById(@Param("workflowId") UUID workflowId);
 }

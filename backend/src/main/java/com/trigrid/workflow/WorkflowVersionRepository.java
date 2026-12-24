@@ -48,4 +48,34 @@ public interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion
     List<WorkflowVersion> findOwnedVersionsForWorkflows(
             @Param("workflowIds") Collection<UUID> workflowIds,
             @Param("ownerId") UUID ownerId);
+
+    @Query("""
+            select v
+            from WorkflowVersion v
+            join fetch v.workflow w
+            where v.id in :ids
+              and w.ownerId = :ownerId
+              and w.deletedAt is null
+            """)
+    List<WorkflowVersion> findOwnedByIds(
+            @Param("ids") Collection<UUID> ids, @Param("ownerId") UUID ownerId);
+
+    @Query("""
+            select v
+            from WorkflowVersion v
+            join fetch v.workflow w
+            where v.id = :id
+              and w.ownerId = :ownerId
+              and w.deletedAt is null
+            """)
+    Optional<WorkflowVersion> findOwnedRuntimeById(
+            @Param("id") UUID id, @Param("ownerId") UUID ownerId);
+
+    @Query("""
+            select v
+            from WorkflowVersion v
+            join fetch v.workflow w
+            where v.id = :id
+            """)
+    Optional<WorkflowVersion> findRuntimeById(@Param("id") UUID id);
 }
