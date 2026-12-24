@@ -16,7 +16,18 @@ public interface TriggerService {
             String triggerType,
             JsonNode payload,
             String idempotencyKey,
-            UUID userId) {}
+            UUID userId,
+            Integer version) {
+
+        public TriggerRequest(
+                UUID workflowId,
+                String triggerType,
+                JsonNode payload,
+                String idempotencyKey,
+                UUID userId) {
+            this(workflowId, triggerType, payload, idempotencyKey, userId, null);
+        }
+    }
 
     record ExecutionCreationResult(UUID executionId, String status, boolean duplicate) {}
 }

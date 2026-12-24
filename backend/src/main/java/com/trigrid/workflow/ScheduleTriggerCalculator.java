@@ -19,14 +19,14 @@ import org.springframework.stereotype.Component;
  * failing save-time persistence.</p>
  */
 @Component
-class ScheduleTriggerCalculator {
+public class ScheduleTriggerCalculator {
 
-    static final String DEFAULT_TIMEZONE = "UTC";
+    public static final String DEFAULT_TIMEZONE = "UTC";
     private static final int MAX_CRON_LENGTH = 100;
     private static final int MAX_TIMEZONE_LENGTH = 50;
     private static final long MIN_INTERVAL_SECONDS = 60;
 
-    Schedule parse(JsonNode config) {
+    public Schedule parse(JsonNode config) {
         JsonNode safeConfig = config != null && config.isObject()
                 ? config
                 : JsonNodeFactory.instance.objectNode();
@@ -39,7 +39,7 @@ class ScheduleTriggerCalculator {
         return new Schedule(cronExpression, timezone, intervalSeconds);
     }
 
-    Instant firstFireAt(Schedule schedule, Instant after) {
+    public Instant firstFireAt(Schedule schedule, Instant after) {
         Objects.requireNonNull(schedule, "schedule");
         Objects.requireNonNull(after, "after");
         if (schedule.cronExpression() != null) {
@@ -83,8 +83,8 @@ class ScheduleTriggerCalculator {
         return text.isBlank() ? null : text;
     }
 
-    record Schedule(String cronExpression, String timezone, Long intervalSeconds) {
-        Schedule {
+    public record Schedule(String cronExpression, String timezone, Long intervalSeconds) {
+        public Schedule {
             timezone = timezone == null || timezone.isBlank() ? DEFAULT_TIMEZONE : timezone;
         }
     }
