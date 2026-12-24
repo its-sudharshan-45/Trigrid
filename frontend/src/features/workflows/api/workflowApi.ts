@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { apiClient } from '../../../lib/apiClient';
 import type { components } from '../../../types/api/schema';
+import type { WorkflowDefinition } from '../../../types/workflow';
+import { workflowDefinitionSchema } from '../../editor/serialization/workflowDefinitionSchema';
 
 export const workflowStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'INACTIVE']);
 export const workflowTriggerTypeSchema = z.enum(['WEBHOOK', 'MANUAL', 'SCHEDULE', 'APP_EVENT']);
@@ -46,11 +48,50 @@ const createResponseSchema = z.object({
   }),
 });
 
+const workflowTriggerInfoSchema = z.object({
+  type: workflowTriggerTypeSchema,
+  enabled: z.boolean(),
+});
+
+const workflowDetailSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  status: workflowStatusSchema,
+  latestVersion: z.number().int().positive(),
+  activeVersion: z.number().int().positive().optional(),
+  definition: workflowDefinitionSchema,
+  trigger: workflowTriggerInfoSchema.optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+const workflowDetailResponseSchema = z.object({
+  success: z.literal(true),
+  data: workflowDetailSchema,
+});
+
+const updateResponseSchema = z.object({
+  success: z.literal(true),
+  data: workflowSummarySchema,
+});
+
+const workflowStatusResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    id: z.string().uuid(),
+    status: workflowStatusSchema,
+    activeVersion: z.number().int().positive().nullish(),
+  }),
+});
+
 export type WorkflowStatus = z.infer<typeof workflowStatusSchema>;
 export type WorkflowTriggerType = z.infer<typeof workflowTriggerTypeSchema>;
 export type WorkflowSummary = z.infer<typeof workflowSummarySchema>;
 export type WorkflowPagination = z.infer<typeof paginationSchema>;
 export type CreatedWorkflow = z.infer<typeof createResponseSchema>['data'];
+export type WorkflowDetail = z.infer<typeof workflowDetailSchema>;
+export type WorkflowStatusResult = z.infer<typeof workflowStatusResponseSchema>['data'];
 
 export type ListWorkflowsParams = {
   page?: number;
@@ -71,6 +112,14 @@ export type CreateWorkflowInput = {
   definition: unknown;
 };
 
+export type UpdateWorkflowInput = {
+  name: string;
+  description?: string;
+  changeNote?: string;
+  baseVersion: number;
+  definition: WorkflowDefinition;
+};
+
 export async function listWorkflows(
   params: ListWorkflowsParams = {},
 ): Promise<WorkflowListResult> {
@@ -86,4 +135,40 @@ export async function createWorkflow(input: CreateWorkflowInput): Promise<Create
     components['schemas']['ApiResponseWorkflowCreatedResponse']
   >('/workflows', input);
   return createResponseSchema.parse(response.data).data;
+}
+
+export async function getWorkflow(workflowId: string): Promise<WorkflowDetail> {
+  const response = await apiClient.get<components['schemas']['ApiResponseWorkflowResponse']>(
+    `/workflows/${encodeURIComponent(workflowId)}`,
+  );
+  return workflowDetailResponseSchema.parse(response.data).data;
+}
+
+export async function updateWorkflow(
+  workflowId: string,
+  input: UpdateWorkflowInput,
+): Promise<WorkflowSummary> {
+  const response = await apiClient.put<
+    components['schemas']['ApiResponseWorkflowSummaryResponse']
+  >(`/workflows/${encodeURIComponent(workflowId)}`, input);
+  return updateResponseSchema.parse(response.data).data;
+}
+
+export async function activateWorkflow(
+  workflowId: string,
+  version?: number,
+): Promise<WorkflowStatusResult> {
+  const body: components['schemas']['ActivateWorkflowRequest'] =
+    version === undefined ? {} : { version };
+  const response = await apiClient.post<
+    components['schemas']['ApiResponseWorkflowStatusResponse']
+  >(`/workflows/${encodeURIComponent(workflowId)}/activate`, body);
+  return workflowStatusResponseSchema.parse(response.data).data;
+}
+
+export async function deactivateWorkflow(workflowId: string): Promise<WorkflowStatusResult> {
+  const response = await apiClient.post<
+    components['schemas']['ApiResponseWorkflowStatusResponse']
+  >(`/workflows/${encodeURIComponent(workflowId)}/deactivate`);
+  return workflowStatusResponseSchema.parse(response.data).data;
 }

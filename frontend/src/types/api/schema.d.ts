@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_1"];
+        put: operations["update_1"];
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflows": {
         parameters: {
             query?: never;
@@ -84,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflows/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflows/{id}/deactivate": {
         parameters: {
             query?: never;
@@ -110,6 +142,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_1"];
+        put?: never;
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -172,6 +236,70 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listForWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/{id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["logs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -269,6 +397,38 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        UpdateIntegrationRequest: {
+            name?: string;
+            /** @enum {string} */
+            type?: "SMTP" | "HTTP_API";
+            config?: components["schemas"]["JsonNode"];
+            secret?: string;
+        };
+        ApiResponseIntegrationResponse: {
+            success?: boolean;
+            data?: components["schemas"]["IntegrationResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        IntegrationResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** @enum {string} */
+            type?: "SMTP" | "HTTP_API";
+            config?: components["schemas"]["JsonNode"];
+            hasSecret?: boolean;
+            /** @enum {string} */
+            status?: "ACTIVE" | "ERROR" | "DISABLED";
+            /** Format: date-time */
+            lastTestedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         CreateWorkflowRequest: {
             name: string;
@@ -368,6 +528,25 @@ export interface components {
             definition?: components["schemas"]["WorkflowDefinition"];
             isActive?: boolean;
         };
+        RunWorkflowRequest: {
+            payload?: components["schemas"]["JsonNode"];
+            /** Format: int32 */
+            version?: number;
+        };
+        ApiResponseExecutionStartedResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionStartedResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionStartedResponse: {
+            /** Format: uuid */
+            executionId?: string;
+            status?: string;
+            duplicate?: boolean;
+        };
         ApiResponseWorkflowStatusResponse: {
             success?: boolean;
             data?: components["schemas"]["WorkflowStatusResponse"];
@@ -387,6 +566,13 @@ export interface components {
         ActivateWorkflowRequest: {
             /** Format: int32 */
             version?: number;
+        };
+        CreateIntegrationRequest: {
+            name?: string;
+            /** @enum {string} */
+            type?: "SMTP" | "HTTP_API";
+            config?: components["schemas"]["JsonNode"];
+            secret?: string;
         };
         RegisterRequest: {
             email: string;
@@ -490,6 +676,123 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             isActive?: boolean;
+        };
+        ApiResponseListExecutionSummaryResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionSummaryResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionSummaryResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            workflowId?: string;
+            workflowName?: string;
+            /** Format: int32 */
+            workflowVersion?: number;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+            /** @enum {string} */
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
+            failedNodeId?: string;
+            errorCode?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ApiResponseListIntegrationResponse: {
+            success?: boolean;
+            data?: components["schemas"]["IntegrationResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ApiResponseExecutionDetailResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionDetailResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionDetailResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            workflowId?: string;
+            workflowName?: string;
+            /** Format: int32 */
+            workflowVersion?: number;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+            /** @enum {string} */
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
+            triggerPayload?: components["schemas"]["JsonNode"];
+            failedNodeId?: string;
+            errorCode?: string;
+            errorMessage?: string;
+            /** Format: uuid */
+            retryOfExecutionId?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            steps?: components["schemas"]["ExecutionStepResponse"][];
+        };
+        ExecutionStepResponse: {
+            nodeId?: string;
+            nodeType?: string;
+            nodeName?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "WAITING" | "RETRYING" | "SUCCESS" | "FAILED" | "SKIPPED";
+            /** Format: int32 */
+            attempt?: number;
+            input?: components["schemas"]["JsonNode"];
+            output?: components["schemas"]["JsonNode"];
+            errorCode?: string;
+            errorMessage?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        ApiResponseListExecutionLogResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionLogResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionLogResponse: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: uuid */
+            executionId?: string;
+            /** Format: uuid */
+            stepId?: string;
+            stepNodeId?: string;
+            /** @enum {string} */
+            level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
+            message?: string;
+            metadata?: components["schemas"]["JsonNode"];
+            /** Format: date-time */
+            createdAt?: string;
         };
         ApiResponseAuthUserResponse: {
             success?: boolean;
@@ -642,6 +945,74 @@ export interface operations {
             };
         };
     };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseIntegrationResponse"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseIntegrationResponse"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list: {
         parameters: {
             query?: {
@@ -719,6 +1090,35 @@ export interface operations {
             };
         };
     };
+    run: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Idempotency-Key"?: string;
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExecutionStartedResponse"];
+                };
+            };
+        };
+    };
     deactivate: {
         parameters: {
             query?: never;
@@ -763,6 +1163,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseWorkflowStatusResponse"];
+                };
+            };
+        };
+    };
+    receive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Trigrid-Event-Id"?: string;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExecutionStartedResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListIntegrationResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseIntegrationResponse"];
                 };
             };
         };
@@ -856,6 +1324,109 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseWorkflowVersionResponse"];
+                };
+            };
+        };
+    };
+    listForWorkflow: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExecutionSummaryResponse"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: {
+                workflowId?: string;
+                status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExecutionSummaryResponse"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExecutionDetailResponse"];
+                };
+            };
+        };
+    };
+    logs: {
+        parameters: {
+            query?: {
+                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExecutionLogResponse"];
                 };
             };
         };
