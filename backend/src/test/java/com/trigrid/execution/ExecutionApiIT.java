@@ -103,9 +103,12 @@ class ExecutionApiIT extends IntegrationTestBase {
         String auth = bearer(ownerId);
         Map<String, Object> definition = manualLogDefinition();
         // Remove required log message: light save allows the draft, full run validation rejects it.
-        ((Map<String, Object>) ((List<Map<String, Object>>) definition.get("nodes")).get(1)
-                        .get("data"))
-                .put("config", Map.of("level", "INFO"));
+        Map<String, Object> logNode =
+                ((List<Map<String, Object>>) definition.get("nodes")).get(1);
+        Map<String, Object> logData =
+                new LinkedHashMap<>((Map<String, Object>) logNode.get("data"));
+        logData.put("config", Map.of("level", "INFO"));
+        logNode.put("data", logData);
         UUID workflowId = createWorkflow(auth, "Broken Log", definition);
 
         mockMvc.perform(post("/api/workflows/{id}/run", workflowId)
