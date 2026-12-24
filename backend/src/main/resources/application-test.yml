@@ -21,4 +21,9 @@ trigrid:
     secret: dGVzdC1vbmx5LTM2LWJ5dGVzLWp3dC1zZWNyZXQta2V5LWZvci1jaS0wMQ==
   encryption:
     key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  execution:
+    default-timeout-seconds: 30
+    http-allowed-ports: 80,443
+    strict-expressions: false
+    worker-threads: 2
 

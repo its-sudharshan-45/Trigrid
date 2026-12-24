@@ -19,6 +19,7 @@ public enum ErrorCode {
     WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "Workflow not found."),
     EXECUTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Execution not found."),
     INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Integration not found."),
+    INTEGRATION_NAME_TAKEN(HttpStatus.CONFLICT, "Integration name is already in use."),
     WORKFLOW_NAME_TAKEN(HttpStatus.CONFLICT, "Workflow name is already in use."),
     VERSION_CONFLICT(HttpStatus.CONFLICT, "Workflow version conflict."),
     WORKFLOW_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "Workflow definition failed validation."),

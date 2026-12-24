@@ -64,6 +64,18 @@ trigrid:
     key-version: ${TRIGRID_ENCRYPTION_KEY_VERSION:1}
   rate-limits:
     enabled: ${TRIGRID_RATE_LIMITS_ENABLED:true}
+  execution:
+    default-timeout-seconds: ${TRIGRID_EXECUTION_DEFAULT_TIMEOUT_SECONDS:300}
+    max-timeout-seconds: ${TRIGRID_EXECUTION_MAX_TIMEOUT_SECONDS:900}
+    webhook-max-payload-bytes: ${TRIGRID_WEBHOOK_MAX_PAYLOAD_BYTES:262144}
+    max-step-payload-bytes: ${TRIGRID_MAX_STEP_PAYLOAD_BYTES:65536}
+    max-http-response-bytes: ${TRIGRID_MAX_HTTP_RESPONSE_BYTES:1048576}
+    http-allowed-ports: ${TRIGRID_HTTP_ALLOWED_PORTS:80,443}
+    strict-expressions: ${TRIGRID_STRICT_EXPRESSIONS:false}
+    worker-threads: ${TRIGRID_EXECUTION_WORKER_THREADS:4}
+  schedule:
+    tick-interval-ms: ${TRIGRID_SCHEDULE_TICK_INTERVAL_MS:30000}
+    initial-delay-ms: ${TRIGRID_SCHEDULE_INITIAL_DELAY_MS:30000}
   ai:
     api-key: ${TRIGRID_LLM_API_KEY:}
     model: ${TRIGRID_LLM_MODEL:}
