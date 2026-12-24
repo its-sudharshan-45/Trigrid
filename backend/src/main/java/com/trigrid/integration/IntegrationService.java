@@ -1,0 +1,235 @@
+package com.trigrid.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.trigrid.common.exception.ErrorCode;
+import com.trigrid.common.exception.FieldViolation;
+import com.trigrid.common.exception.TrigridException;
+import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.IntegrationOwnershipPort;
+import com.trigrid.integration.IntegrationConfigValidator.ValidatedConfig;
+import com.trigrid.integration.dto.CreateIntegrationRequest;
+import com.trigrid.integration.dto.IntegrationResponse;
+import com.trigrid.integration.dto.UpdateIntegrationRequest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Owner-scoped integration CRUD and runtime lookup for action handlers.
+ *
+ * <p>Secrets are write-only: create/update accept {@code secret}, store it in an
+ * AES-256-GCM encrypted credential row, and responses expose only
+ * {@code hasSecret}. Cross-owner access returns {@code 404 INTEGRATION_NOT_FOUND}.</p>
+ */
+@Slf4j
+@Service
+public class IntegrationService implements IntegrationOwnershipPort {
+
+    public static final int MAX_NAME_LENGTH = 120;
+
+    private final IntegrationRepository integrationRepository;
+    private final CredentialRepository credentialRepository;
+    private final CredentialService credentialService;
+
+    public IntegrationService(
+            IntegrationRepository integrationRepository,
+            CredentialRepository credentialRepository,
+            CredentialService credentialService) {
+        this.integrationRepository = Objects.requireNonNull(integrationRepository, "integrationRepository");
+        this.credentialRepository = Objects.requireNonNull(credentialRepository, "credentialRepository");
+        this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isOwnedBy(UUID integrationId, UUID ownerId) {
+        return integrationId != null
+                && ownerId != null
+                && integrationRepository.existsByIdAndOwnerId(integrationId, ownerId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<IntegrationResponse> list(UUID ownerId) {
+        return integrationRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public IntegrationResponse get(UUID ownerId, UUID integrationId) {
+        return toResponse(loadOwned(ownerId, integrationId));
+    }
+
+    @Transactional
+    public IntegrationResponse create(UUID ownerId, CreateIntegrationRequest request) {
+        Objects.requireNonNull(request, "request");
+        String name = validateName(request.name());
+        ValidatedConfig validated = IntegrationConfigValidator.validate(request.type(), request.config());
+        String secret = validateSecret(request.secret(), validated.credentialType() != null);
+        if (integrationRepository.existsByOwnerIdAndNameIgnoreCase(ownerId, name)) {
+            throw new TrigridException(ErrorCode.INTEGRATION_NAME_TAKEN);
+        }
+        Credential credential = null;
+        if (validated.credentialType() != null) {
+            credential = credentialService.create(ownerId, validated.credentialType(), secret);
+        }
+        Integration integration = new Integration(
+                ownerId,
+                name,
+                request.type(),
+                validated.config(),
+                credential == null ? null : credential.getId());
+        Integration saved;
+        try {
+            saved = integrationRepository.saveAndFlush(integration);
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Integration creation conflict ownerId={}", ownerId);
+            throw new TrigridException(
+                    ErrorCode.INTEGRATION_NAME_TAKEN, ErrorCode.INTEGRATION_NAME_TAKEN.defaultMessage(), ex);
+        }
+        log.info("Integration created integrationId={} ownerId={} type={}", saved.getId(), ownerId, saved.getType());
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public IntegrationResponse update(UUID ownerId, UUID integrationId, UpdateIntegrationRequest request) {
+        Objects.requireNonNull(request, "request");
+        Integration integration = loadOwned(ownerId, integrationId);
+        String name = validateName(request.name());
+        ValidatedConfig validated = IntegrationConfigValidator.validate(request.type(), request.config());
+        String secret = validateSecret(
+                request.secret(),
+                validated.credentialType() != null && integration.getCredentialId() == null);
+        if (integrationRepository.existsByOwnerIdAndNameIgnoreCaseAndIdNot(ownerId, name, integrationId)) {
+            throw new TrigridException(ErrorCode.INTEGRATION_NAME_TAKEN);
+        }
+        UUID credentialId = integration.getCredentialId();
+        if (validated.credentialType() == null) {
+            if (credentialId != null) {
+                Credential stale = credentialService.findOwned(ownerId, credentialId).orElse(null);
+                if (stale != null) {
+                    credentialService.delete(stale);
+                }
+            }
+            credentialId = null;
+        } else if (credentialId == null) {
+            Credential created = credentialService.create(ownerId, validated.credentialType(), secret);
+            credentialId = created.getId();
+        } else {
+            Credential existing = credentialService
+                    .findOwned(ownerId, credentialId)
+                    .orElseThrow(() -> new IllegalStateException("Integration credential is missing."));
+            credentialService.update(existing, validated.credentialType(), secret);
+        }
+        integration.updateDetails(name, request.type(), validated.config(), credentialId);
+        Integration saved;
+        try {
+            saved = integrationRepository.saveAndFlush(integration);
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Integration update conflict integrationId={} ownerId={}", integrationId, ownerId);
+            throw new TrigridException(
+                    ErrorCode.INTEGRATION_NAME_TAKEN, ErrorCode.INTEGRATION_NAME_TAKEN.defaultMessage(), ex);
+        }
+        log.info("Integration updated integrationId={} ownerId={}", integrationId, ownerId);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public void delete(UUID ownerId, UUID integrationId) {
+        Integration integration = loadOwned(ownerId, integrationId);
+        UUID credentialId = integration.getCredentialId();
+        integrationRepository.delete(integration);
+        integrationRepository.flush();
+        if (credentialId != null) {
+            credentialRepository.findByIdAndOwnerId(credentialId, ownerId).ifPresent(credentialService::delete);
+        }
+        log.info("Integration deleted integrationId={} ownerId={}", integrationId, ownerId);
+    }
+
+    /** Runtime lookup used by action handlers; returns empty for unknown/cross-owner IDs. */
+    @Transactional(readOnly = true)
+    public Optional<ActionIntegration> findForAction(UUID ownerId, UUID integrationId) {
+        if (ownerId == null || integrationId == null) {
+            return Optional.empty();
+        }
+        return integrationRepository
+                .findByIdAndOwnerId(integrationId, ownerId)
+                .map(integration -> new ActionIntegration(
+                        integration.getId(),
+                        integration.getType(),
+                        integration.getConfig(),
+                        integration.getStatus(),
+                        integration.getCredentialId()));
+    }
+
+    /**
+     * Decrypts a credential owned by the caller. Callers must only invoke this
+     * immediately before an outbound call and must never log the returned value.
+     */
+    @Transactional(readOnly = true)
+    public String decryptCredential(UUID ownerId, UUID credentialId) {
+        return credentialService.decrypt(ownerId, credentialId);
+    }
+
+    private Integration loadOwned(UUID ownerId, UUID integrationId) {
+        return integrationRepository
+                .findByIdAndOwnerId(integrationId, ownerId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.INTEGRATION_NOT_FOUND));
+    }
+
+    private static String validateName(String rawName) {
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
+            throw new ValidationException(List.of(new FieldViolation(
+                    "name", "must be between 1 and " + MAX_NAME_LENGTH + " characters")));
+        }
+        return name;
+    }
+
+    private static String validateSecret(String rawSecret, boolean required) {
+        List<FieldViolation> violations = new ArrayList<>();
+        if (rawSecret == null) {
+            if (required) {
+                violations.add(new FieldViolation("secret", "is required for this integration type"));
+            }
+            if (!violations.isEmpty()) {
+                throw new ValidationException(violations);
+            }
+            return null;
+        }
+        if (rawSecret.isBlank()) {
+            violations.add(new FieldViolation("secret", "must not be blank"));
+        } else if (rawSecret.length() > CredentialService.MAX_SECRET_LENGTH) {
+            violations.add(new FieldViolation(
+                    "secret", "must be at most " + CredentialService.MAX_SECRET_LENGTH + " characters"));
+        }
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        return rawSecret;
+    }
+
+    private IntegrationResponse toResponse(Integration integration) {
+        boolean hasSecret = integration.getCredentialId() != null
+                && credentialRepository
+                        .findByIdAndOwnerId(integration.getCredentialId(), integration.getOwnerId())
+                        .isPresent();
+        JsonNode safeConfig = integration.getConfig();
+        return new IntegrationResponse(
+                integration.getId(),
+                integration.getName(),
+                integration.getType(),
+                safeConfig,
+                hasSecret,
+                integration.getStatus(),
+                integration.getLastTestedAt(),
+                integration.getCreatedAt(),
+                integration.getUpdatedAt());
+    }
+}
