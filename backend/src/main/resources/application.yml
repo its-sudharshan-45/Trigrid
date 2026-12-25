@@ -54,7 +54,10 @@ trigrid:
   queue: ${TRIGRID_QUEUE:inprocess}
   public-base-url: ${TRIGRID_PUBLIC_BASE_URL:http://localhost:8080}
   cors:
-    allowed-origins: ${TRIGRID_CORS_ORIGINS:http://localhost:5173}
+    allowed-origins: ${TRIGRID_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  supabase:
+    url: ${SUPABASE_URL:}
+    anon-key: ${SUPABASE_ANON_KEY:}
   jwt:
     secret: ${TRIGRID_JWT_SECRET:}
     access-ttl-minutes: ${TRIGRID_JWT_ACCESS_TTL_MINUTES:30}
@@ -73,6 +76,19 @@ trigrid:
     http-allowed-ports: ${TRIGRID_HTTP_ALLOWED_PORTS:80,443}
     strict-expressions: ${TRIGRID_STRICT_EXPRESSIONS:false}
     worker-threads: ${TRIGRID_EXECUTION_WORKER_THREADS:4}
+    default-max-retries: ${TRIGRID_EXECUTION_DEFAULT_MAX_RETRIES:3}
+    retry-initial-delay-ms: ${TRIGRID_EXECUTION_RETRY_INITIAL_DELAY_MS:2000}
+    retry-multiplier: ${TRIGRID_EXECUTION_RETRY_MULTIPLIER:2.0}
+    retry-max-delay-ms: ${TRIGRID_EXECUTION_RETRY_MAX_DELAY_MS:60000}
+    retry-jitter: ${TRIGRID_EXECUTION_RETRY_JITTER:0.2}
+    lease-seconds: ${TRIGRID_EXECUTION_LEASE_SECONDS:120}
+    action-timeout-seconds: ${TRIGRID_EXECUTION_ACTION_TIMEOUT_SECONDS:60}
+    idempotency-retention-days: ${TRIGRID_EXECUTION_IDEMPOTENCY_RETENTION_DAYS:30}
+    task-poll-batch-size: ${TRIGRID_EXECUTION_TASK_POLL_BATCH_SIZE:20}
+    task-poll-interval-ms: ${TRIGRID_EXECUTION_TASK_POLL_INTERVAL_MS:1000}
+    task-poll-initial-delay-ms: ${TRIGRID_EXECUTION_TASK_POLL_INITIAL_DELAY_MS:1000}
+    recovery-interval-ms: ${TRIGRID_EXECUTION_RECOVERY_INTERVAL_MS:30000}
+    recovery-initial-delay-ms: ${TRIGRID_EXECUTION_RECOVERY_INITIAL_DELAY_MS:15000}
   schedule:
     tick-interval-ms: ${TRIGRID_SCHEDULE_TICK_INTERVAL_MS:30000}
     initial-delay-ms: ${TRIGRID_SCHEDULE_INITIAL_DELAY_MS:30000}

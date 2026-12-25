@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class SsrfGuardTest {
 
     private final SsrfGuard guard = new SsrfGuard(
-            new ExecutionProperties(null, null, null, null, null, List.of(80, 443), false, null));
+            new ExecutionProperties(null, null, null, null, null, List.of(80, 443), false, null, null, null, null, null, null, null, null, null, null));
 
     @Test
     void blocksPrivateLoopbackAndLinkLocalIpLiterals() {

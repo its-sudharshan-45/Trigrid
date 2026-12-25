@@ -26,4 +26,9 @@ trigrid:
     http-allowed-ports: 80,443
     strict-expressions: false
     worker-threads: 2
+    # Background poller/sweeper scheduling disabled in tests: multiple cached
+    # Spring contexts would otherwise contend with TRUNCATE-based cleanup and
+    # deadlock. Poller/recovery are exercised explicitly by Phase5ReliabilityIT.
+    task-poll-initial-delay-ms: 3600000
+    recovery-initial-delay-ms: 3600000
 

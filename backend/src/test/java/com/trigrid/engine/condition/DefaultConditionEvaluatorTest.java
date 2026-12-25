@@ -14,7 +14,7 @@ class DefaultConditionEvaluatorTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final PathExpressionResolver resolver = new PathExpressionResolver(
             objectMapper,
-            new ExecutionProperties(null, null, null, null, null, null, false, null));
+            new ExecutionProperties(null, null, null, null, null, null, false, null, null, null, null, null, null, null, null, null, null));
     private final DefaultConditionEvaluator evaluator = new DefaultConditionEvaluator(resolver);
 
     private Map<String, Object> context() throws Exception {
