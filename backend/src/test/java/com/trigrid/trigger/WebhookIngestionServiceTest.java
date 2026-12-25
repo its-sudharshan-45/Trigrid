@@ -34,7 +34,7 @@ class WebhookIngestionServiceTest {
             triggerRepository,
             triggerService,
             objectMapper,
-            new ExecutionProperties(null, null, 1024, null, null, null, false, null));
+            new ExecutionProperties(null, null, 1024, null, null, null, false, null, null, null, null, null, null, null, null, null, null));
 
     private static final String TOKEN = "trg_TESTTOKEN0123456789abcdefghijklmnopqrstu";
     private static final UUID WORKFLOW_ID = UUID.randomUUID();

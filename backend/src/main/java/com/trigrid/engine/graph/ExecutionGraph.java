@@ -26,12 +26,23 @@ public final class ExecutionGraph {
     private final Map<String, List<GraphEdge>> outgoing;
     private final String triggerNodeId;
     private final Integer timeoutSeconds;
+    private final com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy;
 
     private ExecutionGraph(
             Map<String, GraphNode> nodesById,
             Map<String, List<GraphEdge>> outgoing,
             String triggerNodeId,
             Integer timeoutSeconds) {
+        this(nodesById, outgoing, triggerNodeId, timeoutSeconds, null);
+    }
+
+    private ExecutionGraph(
+            Map<String, GraphNode> nodesById,
+            Map<String, List<GraphEdge>> outgoing,
+            String triggerNodeId,
+            Integer timeoutSeconds,
+            com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy) {
+        this.retryPolicy = retryPolicy;
         this.nodesById = Collections.unmodifiableMap(nodesById);
         Map<String, List<GraphEdge>> immutableOutgoing = new LinkedHashMap<>();
         for (Map.Entry<String, List<GraphEdge>> entry : outgoing.entrySet()) {
@@ -63,7 +74,7 @@ public final class ExecutionGraph {
             WorkflowNodeData data = node.data();
             String label = data == null ? null : data.label();
             var config = data == null ? null : data.config();
-            nodes.put(id, new GraphNode(id, type, label, config, index));
+            nodes.put(id, new GraphNode(id, type, label, config, index, data == null ? null : data.retry()));
             if (NodeSpecRegistry.TRIGGER_TYPES.contains(type)) {
                 if (triggerId != null) {
                     throw new InvalidGraphException("Workflow must contain exactly one trigger node.");
@@ -97,7 +108,8 @@ public final class ExecutionGraph {
 
         WorkflowSettings settings = definition.settings();
         Integer timeoutSeconds = settings == null ? null : settings.timeoutSeconds();
-        return new ExecutionGraph(nodes, outgoing, triggerId, timeoutSeconds);
+        var rp = settings == null ? null : settings.retryPolicy();
+        return new ExecutionGraph(nodes, outgoing, triggerId, timeoutSeconds, rp);
     }
 
     public String triggerNodeId() {
@@ -106,6 +118,10 @@ public final class ExecutionGraph {
 
     public Integer timeoutSeconds() {
         return timeoutSeconds;
+    }
+
+    public com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy() {
+        return retryPolicy;
     }
 
     public GraphNode node(String nodeId) {

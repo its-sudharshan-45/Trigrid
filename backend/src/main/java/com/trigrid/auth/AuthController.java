@@ -1,6 +1,8 @@
 package com.trigrid.auth;
 
 import com.trigrid.auth.dto.AuthUserResponse;
+import com.trigrid.auth.dto.GoogleConfigResponse;
+import com.trigrid.auth.dto.GoogleLoginRequest;
 import com.trigrid.auth.dto.LoginRequest;
 import com.trigrid.auth.dto.LoginResponse;
 import com.trigrid.auth.dto.RegisterRequest;
@@ -24,9 +26,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleAuthService googleAuthService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, GoogleAuthService googleAuthService) {
         this.authService = authService;
+        this.googleAuthService = googleAuthService;
+    }
+
+    @GetMapping("/google/config")
+    public ApiResponse<GoogleConfigResponse> googleConfig() {
+        return ApiResponse.ok(googleAuthService.config());
+    }
+
+    @PostMapping("/google")
+    public ApiResponse<LoginResponse> googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
+        return ApiResponse.ok(googleAuthService.loginWithGoogle(request.accessToken()));
     }
 
     @PostMapping("/register")

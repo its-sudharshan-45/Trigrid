@@ -49,10 +49,20 @@ class ExecutionApiIT extends IntegrationTestBase {
 
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute(
-                "TRUNCATE TABLE trigrid.execution_logs, trigrid.execution_steps, trigrid.executions, "
-                        + "trigrid.workflow_triggers, trigrid.workflow_versions, trigrid.workflows, "
-                        + "trigrid.users CASCADE");
+        // Retry on deadlock: Phase 5 workers (lease claim/attempt txs) can briefly
+        // hold row locks on execution tables while TRUNCATE takes AccessExclusive locks.
+        for (int attempt = 1; attempt <= 10; attempt++) {
+            try {
+                jdbcTemplate.execute(
+                        "TRUNCATE TABLE trigrid.execution_logs, trigrid.execution_steps, trigrid.executions, "
+                                + "trigrid.workflow_triggers, trigrid.workflow_versions, trigrid.workflows, "
+                                + "trigrid.users CASCADE");
+                return;
+            } catch (org.springframework.dao.PessimisticLockingFailureException ex) {
+                if (attempt == 10) throw ex;
+                try { Thread.sleep(100L * attempt); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw ex; }
+            }
+        }
     }
 
     @Test

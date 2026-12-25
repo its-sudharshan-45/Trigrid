@@ -605,6 +605,66 @@
         } ]
       }
     },
+    "/api/executions/{id}/retry" : {
+      "post" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "retry",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "description" : "Accepted",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseMapStringObject"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/executions/{id}/cancel" : {
+      "post" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseExecutionSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/auth/register" : {
       "post" : {
         "tags" : [ "auth-controller" ],
@@ -642,6 +702,34 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/google" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "googleLogin",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GoogleLoginRequest"
               }
             }
           },
@@ -899,6 +987,36 @@
         } ]
       }
     },
+    "/api/executions/{id}/retries" : {
+      "get" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "retries",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListStepAttemptResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/executions/{id}/logs" : {
       "get" : {
         "tags" : [ "execution-controller" ],
@@ -955,6 +1073,97 @@
         } ]
       }
     },
+    "/api/executions/{id}/attempts" : {
+      "get" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "attempts",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListExecutionAttemptResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/executions/reliability" : {
+      "get" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "reliability",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReliabilityStatsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/executions/failed" : {
+      "get" : {
+        "tags" : [ "execution-controller" ],
+        "operationId" : "failed",
+        "parameters" : [ {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListExecutionSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/auth/me" : {
       "get" : {
         "tags" : [ "auth-controller" ],
@@ -974,6 +1183,24 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ]
+      }
+    },
+    "/api/auth/google/config" : {
+      "get" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "googleConfig",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseGoogleConfigResponse"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -1618,6 +1845,121 @@
           }
         }
       },
+      "ApiResponseMapStringObject" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseExecutionSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ExecutionSummaryResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ExecutionSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "workflowId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "workflowName" : {
+            "type" : "string"
+          },
+          "workflowVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "RUNNING", "RETRYING", "SUCCESS", "FAILED", "CANCELLED" ]
+          },
+          "triggerType" : {
+            "type" : "string",
+            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY" ]
+          },
+          "failedNodeId" : {
+            "type" : "string"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "currentAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextRetryAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failureKind" : {
+            "type" : "string",
+            "enum" : [ "RETRYABLE", "NON_RETRYABLE", "TIMEOUT", "CANCELLED", "UNKNOWN" ]
+          },
+          "retryOfExecutionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "RegisterRequest" : {
         "required" : [ "email", "fullName", "password" ],
         "type" : "object",
@@ -1750,6 +2092,17 @@
           },
           "user" : {
             "$ref" : "#/components/schemas/AuthUserResponse"
+          }
+        }
+      },
+      "GoogleLoginRequest" : {
+        "required" : [ "accessToken" ],
+        "type" : "object",
+        "properties" : {
+          "accessToken" : {
+            "maxLength" : 8192,
+            "minLength" : 0,
+            "type" : "string"
           }
         }
       },
@@ -1918,56 +2271,6 @@
           }
         }
       },
-      "ExecutionSummaryResponse" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "workflowId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "workflowName" : {
-            "type" : "string"
-          },
-          "workflowVersion" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "RETRYING", "SUCCESS", "FAILED", "CANCELLED" ]
-          },
-          "triggerType" : {
-            "type" : "string",
-            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY" ]
-          },
-          "failedNodeId" : {
-            "type" : "string"
-          },
-          "errorCode" : {
-            "type" : "string"
-          },
-          "startedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "finishedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "durationMs" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "createdAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }
-      },
       "ApiResponseListIntegrationResponse" : {
         "type" : "object",
         "properties" : {
@@ -2076,6 +2379,37 @@
             "items" : {
               "$ref" : "#/components/schemas/ExecutionStepResponse"
             }
+          },
+          "currentAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextRetryAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failureKind" : {
+            "type" : "string",
+            "enum" : [ "RETRYABLE", "NON_RETRYABLE", "TIMEOUT", "CANCELLED", "UNKNOWN" ]
+          },
+          "cancelRequestedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recoveryCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "leaseExpiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lockedBy" : {
+            "type" : "string"
           }
         }
       },
@@ -2120,6 +2454,105 @@
             "format" : "date-time"
           },
           "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "resumeAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failureKind" : {
+            "type" : "string",
+            "enum" : [ "RETRYABLE", "NON_RETRYABLE", "TIMEOUT", "CANCELLED", "UNKNOWN" ]
+          },
+          "operationKey" : {
+            "type" : "string"
+          },
+          "outcomeUncertain" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ApiResponseListStepAttemptResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StepAttemptResponse"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "StepAttemptResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "executionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "stepId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "nodeId" : {
+            "type" : "string"
+          },
+          "attemptNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "RUNNING", "WAITING", "RETRYING", "SUCCESS", "FAILED", "SKIPPED" ]
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "failureKind" : {
+            "type" : "string",
+            "enum" : [ "RETRYABLE", "NON_RETRYABLE", "TIMEOUT", "CANCELLED", "UNKNOWN" ]
+          },
+          "outcomeUncertain" : {
+            "type" : "boolean"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
             "type" : "string",
             "format" : "date-time"
           }
@@ -2183,6 +2616,166 @@
           }
         }
       },
+      "ApiResponseListExecutionAttemptResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ExecutionAttemptResponse"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ExecutionAttemptResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "executionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "attemptNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "triggeredBy" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "RUNNING", "RETRYING", "SUCCESS", "FAILED", "CANCELLED" ]
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "failureKind" : {
+            "type" : "string",
+            "enum" : [ "RETRYABLE", "NON_RETRYABLE", "TIMEOUT", "CANCELLED", "UNKNOWN" ]
+          },
+          "nextRetryAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseReliabilityStatsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ReliabilityStatsResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ReliabilityStatsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "totalExecutions" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "running" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "retrying" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "succeeded" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "cancelled" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "successRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "avgDurationMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "retryableFailures" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "nonRetryableFailures" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "timeoutFailures" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "recoveredExecutions" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "retriedExecutions" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "ApiResponseAuthUserResponse" : {
         "type" : "object",
         "properties" : {
@@ -2201,6 +2794,38 @@
           "timestamp" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseGoogleConfigResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/GoogleConfigResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "GoogleConfigResponse" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "supabaseUrl" : {
+            "type" : "string"
           }
         }
       }

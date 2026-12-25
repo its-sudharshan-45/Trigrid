@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layout/AppLayout';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { PublicOnlyRoute } from '../routes/PublicOnlyRoute';
+import { GoogleCallbackPage } from '../../features/auth/pages/GoogleCallbackPage';
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { RegisterPage } from '../../features/auth/pages/RegisterPage';
 import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
@@ -30,6 +31,8 @@ export function AppRouter() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
       </Route>
+
+      <Route path="/auth/callback" element={<GoogleCallbackPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route path="/workflows/:workflowId/editor" element={<WorkflowEditorPage />} />

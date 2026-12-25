@@ -80,6 +80,16 @@ public class ExecutionStep {
     @Column(name = "duration_ms")
     private Long durationMs;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_kind", length = 20)
+    private FailureKind failureKind;
+
+    @Column(name = "operation_key", length = 255)
+    private String operationKey;
+
+    @Column(name = "outcome_uncertain", nullable = false)
+    private boolean outcomeUncertain;
+
     protected ExecutionStep() {
         // Required by JPA.
     }
@@ -106,7 +116,37 @@ public class ExecutionStep {
         this.durationMs = null;
         this.errorCode = null;
         this.errorMessage = null;
+        this.failureKind = null;
+        this.resumeAt = null;
+        this.outcomeUncertain = false;
     }
+
+    void markRetrying(String code, String message, FailureKind kind, Instant resumeAt, Instant now) {
+        this.status = StepStatus.RETRYING;
+        this.errorCode = code;
+        this.errorMessage = message;
+        this.failureKind = kind;
+        this.resumeAt = resumeAt;
+        this.finishedAt = now;
+        this.durationMs = elapsedMs(now);
+    }
+
+    void markFailed(String code, String message, FailureKind kind, Instant now) {
+        this.status = StepStatus.FAILED;
+        this.errorCode = code;
+        this.errorMessage = message;
+        this.failureKind = kind;
+        this.finishedAt = now;
+        this.durationMs = elapsedMs(now);
+    }
+
+    void markUncertain(Instant now) {
+        this.outcomeUncertain = true;
+        this.finishedAt = now;
+    }
+
+    void setMaxAttempts(int max) { this.maxAttempts = Math.max(1, max); }
+    void setOperationKey(String k) { this.operationKey = k; }
 
     void markSucceeded(JsonNode storedOutput, Instant now) {
         this.status = StepStatus.SUCCESS;
@@ -208,4 +248,8 @@ public class ExecutionStep {
     public Long getDurationMs() {
         return durationMs;
     }
+
+    public FailureKind getFailureKind() { return failureKind; }
+    public String getOperationKey() { return operationKey; }
+    public boolean isOutcomeUncertain() { return outcomeUncertain; }
 }

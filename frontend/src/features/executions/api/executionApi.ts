@@ -25,6 +25,9 @@ const paginationSchema = z.object({
   totalPages: z.number().int().nonnegative(),
 });
 
+export const failureKindSchema = z.enum(['RETRYABLE', 'NON_RETRYABLE', 'TIMEOUT', 'CANCELLED', 'UNKNOWN']);
+export type FailureKind = z.infer<typeof failureKindSchema>;
+
 const executionSummarySchema = z.object({
   id: z.string().uuid(),
   workflowId: z.string().uuid(),
@@ -38,6 +41,11 @@ const executionSummarySchema = z.object({
   finishedAt: z.string().optional(),
   durationMs: z.number().optional(),
   createdAt: z.string().min(1),
+  currentAttempt: z.number().int().nonnegative().optional(),
+  maxAttempts: z.number().int().nonnegative().optional(),
+  nextRetryAt: z.string().optional(),
+  failureKind: failureKindSchema.optional(),
+  retryOfExecutionId: z.string().uuid().optional(),
 });
 
 const executionStepSchema = z.object({
@@ -53,6 +61,11 @@ const executionStepSchema = z.object({
   durationMs: z.number().optional(),
   startedAt: z.string().optional(),
   finishedAt: z.string().optional(),
+  maxAttempts: z.number().int().nonnegative().optional(),
+  resumeAt: z.string().optional(),
+  failureKind: failureKindSchema.optional(),
+  operationKey: z.string().optional(),
+  outcomeUncertain: z.boolean().optional(),
 });
 
 const executionDetailSchema = executionSummarySchema.extend({
@@ -60,7 +73,69 @@ const executionDetailSchema = executionSummarySchema.extend({
   errorMessage: z.string().optional(),
   retryOfExecutionId: z.string().uuid().optional(),
   steps: z.array(executionStepSchema),
+  currentAttempt: z.number().int().nonnegative().optional(),
+  maxAttempts: z.number().int().nonnegative().optional(),
+  nextRetryAt: z.string().optional(),
+  failureKind: failureKindSchema.optional(),
+  cancelRequestedAt: z.string().optional(),
+  recoveryCount: z.number().int().nonnegative().optional(),
+  leaseExpiresAt: z.string().optional(),
+  lockedBy: z.string().optional(),
 });
+
+export const executionAttemptSchema = z.object({
+  id: z.string().uuid(),
+  executionId: z.string().uuid(),
+  attemptNo: z.number().int().nonnegative(),
+  triggeredBy: z.string(),
+  status: executionStatusSchema,
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  failureKind: failureKindSchema.optional(),
+  nextRetryAt: z.string().optional(),
+  startedAt: z.string().optional(),
+  finishedAt: z.string().optional(),
+  durationMs: z.number().optional(),
+  createdAt: z.string().min(1),
+});
+
+export const stepAttemptSchema = z.object({
+  id: z.string().uuid(),
+  executionId: z.string().uuid(),
+  stepId: z.string().uuid().optional(),
+  nodeId: z.string(),
+  attemptNo: z.number().int().nonnegative(),
+  status: z.enum(['PENDING', 'RUNNING', 'WAITING', 'RETRYING', 'SUCCESS', 'FAILED', 'SKIPPED']),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  failureKind: failureKindSchema.optional(),
+  outcomeUncertain: z.boolean().optional(),
+  startedAt: z.string().optional(),
+  finishedAt: z.string().optional(),
+  durationMs: z.number().optional(),
+  createdAt: z.string().min(1),
+});
+
+export const reliabilityStatsSchema = z.object({
+  totalExecutions: z.number(),
+  pending: z.number(),
+  running: z.number(),
+  retrying: z.number(),
+  succeeded: z.number(),
+  failed: z.number(),
+  cancelled: z.number(),
+  successRate: z.number(),
+  avgDurationMs: z.number().optional(),
+  retryableFailures: z.number(),
+  nonRetryableFailures: z.number(),
+  timeoutFailures: z.number(),
+  recoveredExecutions: z.number(),
+  retriedExecutions: z.number(),
+});
+
+export type ExecutionAttempt = z.infer<typeof executionAttemptSchema>;
+export type StepAttempt = z.infer<typeof stepAttemptSchema>;
+export type ReliabilityStats = z.infer<typeof reliabilityStatsSchema>;
 
 const executionLogSchema = z.object({
   id: z.number(),
@@ -164,6 +239,51 @@ export async function listExecutionLogs(
   );
   const parsed = logsResponseSchema.parse(response.data);
   return { items: parsed.data, pagination: parsed.pagination };
+}
+
+const attemptsResponseSchema = z.object({ success: z.literal(true), data: z.array(executionAttemptSchema) });
+const retriesResponseSchema = z.object({ success: z.literal(true), data: z.array(stepAttemptSchema) });
+const reliabilityResponseSchema = z.object({ success: z.literal(true), data: reliabilityStatsSchema });
+const cancelResponseSchema = z.object({ success: z.literal(true), data: z.object({ id: z.string().uuid(), status: executionStatusSchema }).passthrough() });
+const retryResponseSchema = z.object({ success: z.literal(true), data: z.object({ executionId: z.string().uuid(), status: z.string(), duplicate: z.boolean().optional(), retryOfExecutionId: z.string().optional() }) });
+
+export async function listExecutionAttempts(executionId: string): Promise<ExecutionAttempt[]> {
+  const response = await apiClient.get<unknown>(`/executions/${encodeURIComponent(executionId)}/attempts`);
+  return attemptsResponseSchema.parse(response.data).data;
+}
+
+export async function listExecutionRetries(executionId: string): Promise<StepAttempt[]> {
+  const response = await apiClient.get<unknown>(`/executions/${encodeURIComponent(executionId)}/retries`);
+  return retriesResponseSchema.parse(response.data).data;
+}
+
+export async function getReliabilityStats(): Promise<ReliabilityStats> {
+  const response = await apiClient.get<unknown>('/executions/reliability');
+  return reliabilityResponseSchema.parse(response.data).data;
+}
+
+export async function listFailedExecutions(params: { page?: number; size?: number } = {}): Promise<ExecutionListResult> {
+  const response = await apiClient.get<unknown>('/executions/failed', { params });
+  const parsed = listResponseSchema.parse(response.data);
+  return { items: parsed.data, pagination: parsed.pagination };
+}
+
+export async function cancelExecution(executionId: string): Promise<void> {
+  const response = await apiClient.post<unknown>(`/executions/${encodeURIComponent(executionId)}/cancel`);
+  cancelResponseSchema.parse(response.data);
+}
+
+export async function retryExecution(executionId: string): Promise<RunWorkflowResult> {
+  const response = await apiClient.post<unknown>(`/executions/${encodeURIComponent(executionId)}/retry`);
+  const parsed = retryResponseSchema.parse(response.data).data;
+  return { executionId: parsed.executionId, status: parsed.status, duplicate: parsed.duplicate };
+}
+
+export function formatDuration(durationMs?: number): string {
+  if (durationMs === undefined || durationMs === null) return '—';
+  if (durationMs < 1000) return `${durationMs} ms`;
+  if (durationMs < 60000) return `${(durationMs / 1000).toFixed(1)} s`;
+  return `${Math.floor(durationMs / 60000)}m ${Math.round((durationMs % 60000) / 1000)}s`;
 }
 
 export async function runWorkflow(

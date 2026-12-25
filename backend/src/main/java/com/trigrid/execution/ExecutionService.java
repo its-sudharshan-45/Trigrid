@@ -155,7 +155,15 @@ public class ExecutionService {
                 execution.getFinishedAt(),
                 execution.getDurationMs(),
                 execution.getCreatedAt(),
-                steps);
+                steps,
+                execution.getCurrentAttempt(),
+                execution.getMaxAttempts(),
+                execution.getNextRetryAt(),
+                execution.getFailureKind(),
+                execution.getCancelRequestedAt(),
+                execution.getRecoveryCount(),
+                execution.getLeaseExpiresAt(),
+                execution.getLockedBy());
     }
 
     @Transactional(readOnly = true)
@@ -233,7 +241,12 @@ public class ExecutionService {
                             execution.getStartedAt(),
                             execution.getFinishedAt(),
                             execution.getDurationMs(),
-                            execution.getCreatedAt());
+                            execution.getCreatedAt(),
+                            execution.getCurrentAttempt(),
+                            execution.getMaxAttempts(),
+                            execution.getNextRetryAt(),
+                            execution.getFailureKind(),
+                            execution.getRetryOfExecutionId());
                 })
                 .toList();
     }
@@ -251,7 +264,12 @@ public class ExecutionService {
                 step.getErrorMessage(),
                 step.getDurationMs(),
                 step.getStartedAt(),
-                step.getFinishedAt());
+                step.getFinishedAt(),
+                step.getMaxAttempts(),
+                step.getResumeAt(),
+                step.getFailureKind(),
+                step.getOperationKey(),
+                step.isOutcomeUncertain());
     }
 
     private static String resolveStepNodeId(ExecutionLog log, Map<UUID, String> stepNodeIds) {

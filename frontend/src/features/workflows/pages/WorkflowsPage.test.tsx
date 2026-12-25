@@ -322,7 +322,9 @@ describe('WorkflowsPage', () => {
   });
 
   it('redirects unauthenticated visitors to login without requesting workflows', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get');
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue(
+      axiosResponse({ success: true, data: { enabled: false, supabaseUrl: null } }),
+    );
 
     renderAppAt('/workflows');
 
@@ -330,6 +332,7 @@ describe('WorkflowsPage', () => {
       await screen.findByRole('heading', { name: 'Sign in to Trigrid' }),
     ).toBeInTheDocument();
     expect(currentPath()).toBe('/login');
-    expect(getSpy).not.toHaveBeenCalled();
+    // Only the login page's Google sign-in config lookup may run; no workflow request.
+    expect(getSpy.mock.calls.every(([url]) => String(url).includes('/auth/google/config'))).toBe(true);
   });
 });

@@ -26,6 +26,7 @@ import com.trigrid.execution.ExecutionJob;
 import com.trigrid.execution.ExecutionJobConsumer;
 import com.trigrid.execution.ExecutionLifecycleService;
 import com.trigrid.execution.ExecutionLogLevel;
+import com.trigrid.execution.FailureKind;
 import com.trigrid.execution.ExecutionLogService;
 import com.trigrid.execution.ExecutionRepository;
 import com.trigrid.execution.ExecutionStep;
@@ -49,6 +50,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -58,9 +66,10 @@ import org.springframework.stereotype.Service;
  * <p>Jobs are processed one node at a time in declaration order. Every node
  * transition commits in its own short transaction before and after external
  * action I/O. Conditions choose a branch and mark unchosen subtrees
- * {@code SKIPPED}. Retry/backoff is intentionally absent in this MVP phase:
- * retryable and non-retryable action failures both fail the step and execution
- * immediately with the handler's error code.</p>
+ * {@code SKIPPED}. Phase 5 reliability: executions are claimed under a lease,
+ * retryable step failures move the execution to RETRYING with exponential
+ * backoff persisted as a durable task, non-retryable/exhausted failures are
+ * terminal (dead-letter state FAILED with history preserved).</p>
  */
 @Slf4j
 @Service
@@ -87,6 +96,9 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
     private final ExecutionProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final RetryManager retryManager;
+    private final FailureClassifier failureClassifier;
+    private final ExecutorService actionExecutor;
 
     public ExecutionEngineImpl(
             ExecutionRepository executionRepository,
@@ -102,7 +114,9 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
             ExecutionContextFactory contextFactory,
             ExecutionProperties properties,
             ObjectMapper objectMapper,
-            Clock clock) {
+            Clock clock,
+            RetryManager retryManager,
+            FailureClassifier failureClassifier) {
         this.executionRepository = Objects.requireNonNull(executionRepository, "executionRepository");
         this.lifecycleService = Objects.requireNonNull(lifecycleService, "lifecycleService");
         this.stepService = Objects.requireNonNull(stepService, "stepService");
@@ -118,6 +132,20 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
         this.properties = Objects.requireNonNull(properties, "properties");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.retryManager = retryManager == null ? new ExponentialBackoffRetryManager() : retryManager;
+        this.failureClassifier = failureClassifier == null ? new FailureClassifier() : failureClassifier;
+        int threads = Math.max(1, properties.workerThreads());
+        java.util.concurrent.atomic.AtomicInteger counter = new java.util.concurrent.atomic.AtomicInteger();
+        this.actionExecutor = Executors.newFixedThreadPool(threads, r -> {
+            Thread t = new Thread(r, "trigrid-action-" + counter.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    @PreDestroy
+    void shutdownActionExecutor() {
+        actionExecutor.shutdownNow();
     }
 
     @Override
@@ -156,18 +184,13 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
         if (execution.getStatus().isTerminal()) {
             return;
         }
-        if (execution.getStatus() == com.trigrid.execution.ExecutionStatus.CANCELLED) {
+        // Atomic lease claim: prevents concurrent duplicate execution of the same row.
+        var claimed = lifecycleService.claimForRun(executionId);
+        if (claimed.isEmpty()) {
+            log.debug("Execution not claimed (not due, cancelled, or owned by another worker) executionId={}", executionId);
             return;
         }
-        if (execution.getStatus() == com.trigrid.execution.ExecutionStatus.RETRYING) {
-            return;
-        }
-        if (execution.getStatus() == com.trigrid.execution.ExecutionStatus.PENDING) {
-            execution = lifecycleService.markRunning(executionId);
-        }
-        if (execution.getStatus() != com.trigrid.execution.ExecutionStatus.RUNNING) {
-            return;
-        }
+        execution = claimed.get();
 
         WorkflowVersion version = workflowVersionRepository
                 .findRuntimeById(execution.getWorkflowVersionId())
@@ -218,12 +241,19 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
         Set<String> visited = new HashSet<>();
 
         while (!queue.isEmpty()) {
+            if (isCancellationRequested(executionId)) {
+                lifecycleService.markCancelled(executionId);
+                log.info("execution cancelled executionId={}", executionId);
+                return;
+            }
+            lifecycleService.renewLease(executionId);
             if (isPastDeadline(deadline)) {
                 failExecution(
                         executionId,
                         null,
                         EXECUTION_TIMEOUT,
-                        "Execution exceeded the " + timeoutSeconds + " second timeout.");
+                        "Execution exceeded the " + timeoutSeconds + " second timeout.",
+                        FailureKind.TIMEOUT);
                 return;
             }
             String nodeId = queue.removeFirst();
@@ -276,12 +306,17 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
             }
         }
 
+        if (isCancellationRequested(executionId)) {
+            lifecycleService.markCancelled(executionId);
+            return;
+        }
         if (isPastDeadline(deadline)) {
             failExecution(
                     executionId,
                     null,
                     EXECUTION_TIMEOUT,
-                    "Execution exceeded the " + timeoutSeconds + " second timeout.");
+                    "Execution exceeded the " + timeoutSeconds + " second timeout.",
+                    FailureKind.TIMEOUT);
             return;
         }
         lifecycleService.markSucceeded(executionId);
@@ -377,6 +412,7 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
             Deque<String> queue,
             Map<String, ExecutionStep> stepsByNode,
             UUID ownerId) {
+        RetryPolicy policy = resolveRetryPolicy(graph, node);
         JsonNode rawConfig = node.config();
         JsonNode resolvedConfig;
         try {
@@ -390,7 +426,7 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
                     node.order() + 1,
                     rawConfig);
             stepsByNode.put(node.id(), step);
-            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage());
+            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage(), FailureKind.NON_RETRYABLE, null);
         }
 
         ExecutionStep step = stepService.startStep(
@@ -399,7 +435,9 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
                 node.type(),
                 node.label(),
                 node.order() + 1,
-                resolvedConfig);
+                resolvedConfig,
+                policy.maxAttempts(),
+                execution.getId() + ":" + node.id());
         stepsByNode.put(node.id(), step);
         if (step.getStatus() == StepStatus.SUCCESS) {
             enqueueAll(graph, node.id(), queue);
@@ -413,13 +451,15 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
                     step,
                     node.id(),
                     ACTION_NOT_SUPPORTED,
-                    "Action type '" + node.type() + "' is not supported.");
+                    "Action type '" + node.type() + "' is not supported.",
+                    FailureKind.NON_RETRYABLE,
+                    null);
         }
 
         try {
             handler.validate(resolvedConfig);
         } catch (InvalidNodeConfigException ex) {
-            return failNode(execution, step, node.id(), INVALID_NODE_CONFIG, ex.getMessage());
+            return failNode(execution, step, node.id(), INVALID_NODE_CONFIG, ex.getMessage(), FailureKind.NON_RETRYABLE, null);
         }
 
         ActionResult result;
@@ -435,13 +475,15 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
                     execution.getId() + ":" + node.id(),
                     ownerId,
                     metadata);
-            result = handler.execute(actionContext);
+            result = executeWithTimeout(handler, actionContext);
         } catch (RetryableActionException ex) {
-            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage());
+            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage(), FailureKind.RETRYABLE, policy);
         } catch (NonRetryableActionException ex) {
-            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage());
+            return failNode(execution, step, node.id(), ex.errorCode(), ex.getMessage(), FailureKind.NON_RETRYABLE, null);
         } catch (InvalidNodeConfigException ex) {
-            return failNode(execution, step, node.id(), INVALID_NODE_CONFIG, ex.getMessage());
+            return failNode(execution, step, node.id(), INVALID_NODE_CONFIG, ex.getMessage(), FailureKind.NON_RETRYABLE, null);
+        } catch (ActionTimeoutException ex) {
+            return failNode(execution, step, node.id(), "ACTION_TIMEOUT", ex.getMessage(), FailureKind.TIMEOUT, policy);
         } catch (RuntimeException ex) {
             log.error(
                     "Unexpected action failure executionId={} nodeId={} nodeType={} errorType={}",
@@ -559,24 +601,110 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
             String nodeId,
             String errorCode,
             String errorMessage) {
+        return failNode(execution, step, nodeId, errorCode, errorMessage,
+                failureClassifier.classifyCode(errorCode), null);
+    }
+
+    private boolean failNode(
+            Execution execution,
+            ExecutionStep step,
+            String nodeId,
+            String errorCode,
+            String errorMessage,
+            FailureKind kind,
+            RetryPolicy policy) {
         String code = errorCode == null || errorCode.isBlank() ? INTERNAL_ERROR : errorCode;
         String message = errorMessage == null || errorMessage.isBlank() ? code : errorMessage;
-        stepService.failStep(step.getId(), code, message);
+        FailureKind effectiveKind = kind == null ? failureClassifier.classifyCode(code) : kind;
         String nodeName = step.getNodeName() == null || step.getNodeName().isBlank()
                 ? nodeId
                 : step.getNodeName();
+        int attempt = step.getAttempt();
+        int maxAttempts = Math.max(1, step.getMaxAttempts());
+        if (policy != null && failureClassifier.isRetryable(effectiveKind, attempt, maxAttempts)) {
+            java.time.Duration delay = retryManager.delayFor(attempt, policy);
+            Instant nextRetry = clock.instant().plus(delay);
+            stepService.retryStep(step.getId(), code, message, effectiveKind, nextRetry);
+            logService.log(
+                    execution.getId(),
+                    step.getId(),
+                    ExecutionLogLevel.WARN,
+                    "Node '" + nodeName + "' failed (attempt " + attempt + "/" + maxAttempts
+                            + "), retry scheduled at " + nextRetry + ": " + code,
+                    nodeMetadata(nodeId));
+            log.info("execution retry scheduled executionId={} nodeId={} attempt={} nextRetryAt={} errorCode={}",
+                    execution.getId(), nodeId, attempt, nextRetry, code);
+            lifecycleService.markRetrying(execution.getId(), nodeId, code, message, effectiveKind, nextRetry, maxAttempts);
+            return false;
+        }
+        stepService.failStep(step.getId(), code, message, effectiveKind);
         logService.log(
                 execution.getId(),
                 step.getId(),
                 ExecutionLogLevel.ERROR,
                 "Node '" + nodeName + "' failed: " + code + " - " + message,
                 nodeMetadata(nodeId));
-        lifecycleService.markFailed(execution.getId(), nodeId, code, message);
+        lifecycleService.markFailed(execution.getId(), nodeId, code, message, effectiveKind);
         return false;
     }
 
     private void failExecution(UUID executionId, String nodeId, String code, String message) {
-        lifecycleService.markFailed(executionId, nodeId, code, message);
+        lifecycleService.markFailed(executionId, nodeId, code, message, failureClassifier.classifyCode(code));
+    }
+
+    private void failExecution(UUID executionId, String nodeId, String code, String message, FailureKind kind) {
+        lifecycleService.markFailed(executionId, nodeId, code, message, kind);
+    }
+
+    private RetryPolicy resolveRetryPolicy(ExecutionGraph graph, GraphNode node) {
+        RetryPolicy base = new RetryPolicy(
+                properties.defaultMaxRetries(),
+                properties.retryInitialDelayMs(),
+                properties.retryMultiplier(),
+                properties.retryMaxDelayMs(),
+                properties.retryJitter());
+        var wf = graph.retryPolicy();
+        if (wf != null) {
+            base = base.overlay(wf.maxRetries(), wf.initialDelayMs(), wf.multiplier(), wf.maxDelayMs(), wf.jitter());
+        }
+        var nodeRetry = node.retry();
+        if (nodeRetry != null) {
+            base = base.overlay(nodeRetry.maxRetries(), nodeRetry.initialDelayMs(), nodeRetry.multiplier(),
+                    nodeRetry.maxDelayMs(), nodeRetry.jitter());
+        }
+        return base;
+    }
+
+    private boolean isCancellationRequested(UUID executionId) {
+        return executionRepository.findById(executionId)
+                .map(e -> e.getCancelRequestedAt() != null)
+                .orElse(false);
+    }
+
+    private ActionResult executeWithTimeout(ActionHandler handler, ActionContext actionContext) {
+        int timeoutSeconds = properties.actionTimeoutSeconds();
+        Future<ActionResult> future = actionExecutor.submit(() -> handler.execute(actionContext));
+        try {
+            return future.get(timeoutSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            throw new ActionTimeoutException(
+                    "Action timed out after " + timeoutSeconds + " seconds. "
+                            + "Note: an already-submitted external request may not be cancellable.");
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while executing action", ex);
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RuntimeException re) throw re;
+            if (cause instanceof Error err) throw err;
+            throw new IllegalStateException("Action failed", cause);
+        }
+    }
+
+    static final class ActionTimeoutException extends RuntimeException {
+        ActionTimeoutException(String message) { super(message); }
     }
 
     private void handleUnexpectedFailure(UUID executionId, RuntimeException error) {

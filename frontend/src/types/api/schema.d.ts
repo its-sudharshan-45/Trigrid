@@ -180,6 +180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/executions/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -206,6 +238,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["googleLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -292,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/executions/{id}/retries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["retries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/executions/{id}/logs": {
         parameters: {
             query?: never;
@@ -308,6 +372,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/executions/{id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/reliability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reliability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/executions/failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["failed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -316,6 +428,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/google/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["googleConfig"];
         put?: never;
         post?: never;
         delete?: never;
@@ -574,6 +702,57 @@ export interface components {
             config?: components["schemas"]["JsonNode"];
             secret?: string;
         };
+        ApiResponseMapStringObject: {
+            success?: boolean;
+            data?: {
+                [key: string]: Record<string, never>;
+            };
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ApiResponseExecutionSummaryResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionSummaryResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionSummaryResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            workflowId?: string;
+            workflowName?: string;
+            /** Format: int32 */
+            workflowVersion?: number;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+            /** @enum {string} */
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
+            failedNodeId?: string;
+            errorCode?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            currentAttempt?: number;
+            /** Format: int32 */
+            maxAttempts?: number;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** @enum {string} */
+            failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
+            /** Format: uuid */
+            retryOfExecutionId?: string;
+        };
         RegisterRequest: {
             email: string;
             password: string;
@@ -621,6 +800,9 @@ export interface components {
             /** Format: int64 */
             expiresIn?: number;
             user?: components["schemas"]["AuthUserResponse"];
+        };
+        GoogleLoginRequest: {
+            accessToken: string;
         };
         ApiResponseListWorkflowSummaryResponse: {
             success?: boolean;
@@ -685,29 +867,6 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
         };
-        ExecutionSummaryResponse: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            workflowId?: string;
-            workflowName?: string;
-            /** Format: int32 */
-            workflowVersion?: number;
-            /** @enum {string} */
-            status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
-            /** @enum {string} */
-            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
-            failedNodeId?: string;
-            errorCode?: string;
-            /** Format: date-time */
-            startedAt?: string;
-            /** Format: date-time */
-            finishedAt?: string;
-            /** Format: int64 */
-            durationMs?: number;
-            /** Format: date-time */
-            createdAt?: string;
-        };
         ApiResponseListIntegrationResponse: {
             success?: boolean;
             data?: components["schemas"]["IntegrationResponse"][];
@@ -751,6 +910,21 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             steps?: components["schemas"]["ExecutionStepResponse"][];
+            /** Format: int32 */
+            currentAttempt?: number;
+            /** Format: int32 */
+            maxAttempts?: number;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** @enum {string} */
+            failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
+            /** Format: date-time */
+            cancelRequestedAt?: string;
+            /** Format: int32 */
+            recoveryCount?: number;
+            /** Format: date-time */
+            leaseExpiresAt?: string;
+            lockedBy?: string;
         };
         ExecutionStepResponse: {
             nodeId?: string;
@@ -770,6 +944,48 @@ export interface components {
             startedAt?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** Format: int32 */
+            maxAttempts?: number;
+            /** Format: date-time */
+            resumeAt?: string;
+            /** @enum {string} */
+            failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
+            operationKey?: string;
+            outcomeUncertain?: boolean;
+        };
+        ApiResponseListStepAttemptResponse: {
+            success?: boolean;
+            data?: components["schemas"]["StepAttemptResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        StepAttemptResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            executionId?: string;
+            /** Format: uuid */
+            stepId?: string;
+            nodeId?: string;
+            /** Format: int32 */
+            attemptNo?: number;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "WAITING" | "RETRYING" | "SUCCESS" | "FAILED" | "SKIPPED";
+            errorCode?: string;
+            errorMessage?: string;
+            /** @enum {string} */
+            failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
+            outcomeUncertain?: boolean;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            createdAt?: string;
         };
         ApiResponseListExecutionLogResponse: {
             success?: boolean;
@@ -794,6 +1010,77 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        ApiResponseListExecutionAttemptResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ExecutionAttemptResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ExecutionAttemptResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            executionId?: string;
+            /** Format: int32 */
+            attemptNo?: number;
+            triggeredBy?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
+            errorCode?: string;
+            errorMessage?: string;
+            /** @enum {string} */
+            failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ApiResponseReliabilityStatsResponse: {
+            success?: boolean;
+            data?: components["schemas"]["ReliabilityStatsResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ReliabilityStatsResponse: {
+            /** Format: int64 */
+            totalExecutions?: number;
+            /** Format: int64 */
+            pending?: number;
+            /** Format: int64 */
+            running?: number;
+            /** Format: int64 */
+            retrying?: number;
+            /** Format: int64 */
+            succeeded?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: int64 */
+            cancelled?: number;
+            /** Format: double */
+            successRate?: number;
+            /** Format: double */
+            avgDurationMs?: number;
+            /** Format: int64 */
+            retryableFailures?: number;
+            /** Format: int64 */
+            nonRetryableFailures?: number;
+            /** Format: int64 */
+            timeoutFailures?: number;
+            /** Format: int64 */
+            recoveredExecutions?: number;
+            /** Format: int64 */
+            retriedExecutions?: number;
+        };
         ApiResponseAuthUserResponse: {
             success?: boolean;
             data?: components["schemas"]["AuthUserResponse"];
@@ -801,6 +1088,18 @@ export interface components {
             error?: components["schemas"]["ErrorDetail"];
             /** Format: date-time */
             timestamp?: string;
+        };
+        ApiResponseGoogleConfigResponse: {
+            success?: boolean;
+            data?: components["schemas"]["GoogleConfigResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        GoogleConfigResponse: {
+            enabled?: boolean;
+            supabaseUrl?: string;
         };
     };
     responses: never;
@@ -1235,6 +1534,50 @@ export interface operations {
             };
         };
     };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExecutionSummaryResponse"];
+                };
+            };
+        };
+    };
     register: {
         parameters: {
             query?: never;
@@ -1269,6 +1612,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseLoginResponse"];
+                };
+            };
+        };
+    };
+    googleLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleLoginRequest"];
             };
         };
         responses: {
@@ -1405,6 +1772,28 @@ export interface operations {
             };
         };
     };
+    retries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListStepAttemptResponse"];
+                };
+            };
+        };
+    };
     logs: {
         parameters: {
             query?: {
@@ -1431,6 +1820,71 @@ export interface operations {
             };
         };
     };
+    attempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExecutionAttemptResponse"];
+                };
+            };
+        };
+    };
+    reliability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseReliabilityStatsResponse"];
+                };
+            };
+        };
+    };
+    failed: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExecutionSummaryResponse"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1447,6 +1901,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAuthUserResponse"];
+                };
+            };
+        };
+    };
+    googleConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGoogleConfigResponse"];
                 };
             };
         };

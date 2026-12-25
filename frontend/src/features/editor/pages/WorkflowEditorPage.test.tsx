@@ -127,7 +127,9 @@ describe('WorkflowEditorPage', () => {
   });
 
   it('redirects unauthenticated visitors to login without rendering the editor', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get');
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue(
+      axiosResponse({ success: true, data: { enabled: false, supabaseUrl: null } }),
+    );
 
     renderAppAt(EDITOR_PATH);
 
@@ -135,7 +137,7 @@ describe('WorkflowEditorPage', () => {
       await screen.findByRole('heading', { name: 'Sign in to Trigrid' }),
     ).toBeInTheDocument();
     expect(currentPath()).toBe('/login');
-    expect(getSpy).not.toHaveBeenCalled();
+    expect(getSpy.mock.calls.every(([url]) => String(url).includes('/auth/google/config'))).toBe(true);
     expect(screen.queryByRole('application', { name: 'Workflow canvas' })).not.toBeInTheDocument();
   });
 

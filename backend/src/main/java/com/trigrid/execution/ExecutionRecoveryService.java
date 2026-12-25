@@ -1,0 +1,155 @@
+package com.trigrid.execution;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+
+/**
+ * Crash recovery. Never blindly restarts every RUNNING row: expired-lease
+ * executions whose in-flight step may have had an uncertain external outcome
+ * (e.g. email send with no provider idempotency) are failed terminally for
+ * manual re-execution; safe-to-replay types are rescheduled as RETRYING.
+ */
+@Slf4j
+@Service
+public class ExecutionRecoveryService {
+
+    /** Node types safe to replay after a crash (idempotent or provider-keyed). */
+    public static final Set<String> SAFE_REPLAY_TYPES = Set.of(
+            "CONDITION", "ACTION_LOG", "ACTION_DATABASE", "ACTION_HTTP_REQUEST");
+
+    private final ExecutionRepository executionRepository;
+    private final ExecutionStepRepository stepRepository;
+    private final ExecutionLifecycleService lifecycleService;
+    private final ExecutionStepService stepService;
+    private final DurableTaskService taskService;
+    private final Clock clock;
+    private final TransactionTemplate requiresNew;
+
+    public ExecutionRecoveryService(
+            ExecutionRepository executionRepository,
+            ExecutionStepRepository stepRepository,
+            ExecutionLifecycleService lifecycleService,
+            ExecutionStepService stepService,
+            DurableTaskService taskService,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
+        this.executionRepository = Objects.requireNonNull(executionRepository);
+        this.stepRepository = Objects.requireNonNull(stepRepository);
+        this.lifecycleService = Objects.requireNonNull(lifecycleService);
+        this.stepService = Objects.requireNonNull(stepService);
+        this.taskService = Objects.requireNonNull(taskService);
+        this.clock = Objects.requireNonNull(clock);
+        this.requiresNew = new TransactionTemplate(transactionManager);
+        this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @Scheduled(fixedDelayString = "${trigrid.execution.recovery-interval-ms:30000}",
+            initialDelayString = "${trigrid.execution.recovery-initial-delay-ms:15000}")
+    public void sweep() {
+        Instant now = clock.instant();
+        try {
+            int reclaimedTasks = taskService.reclaimExpiredClaims();
+            if (reclaimedTasks > 0) log.info("recovery reclaimed expired tasks count={}", reclaimedTasks);
+
+            // Stale PENDING with no durable task (e.g. crash between create and schedule in old flow)
+            for (Execution e : executionRepository.findStalePending(now.minusSeconds(10))) {
+                try {
+                    requiresNew.executeWithoutResult(s -> taskService.scheduleExecute(e.getId()));
+                    log.info("recovery rescheduled stale pending executionId={}", e.getId());
+                } catch (RuntimeException ex) {
+                    log.warn("recovery stale pending failed executionId={} errorType={}", e.getId(), ex.getClass().getSimpleName());
+                }
+            }
+
+            // Due retries whose task was lost
+            for (Execution e : executionRepository.findDueRetries(now)) {
+                try {
+                    requiresNew.executeWithoutResult(s -> taskService.scheduleRetry(
+                            e.getId(), e.getNextRetryAt(), e.getCurrentAttempt() + 1));
+                } catch (RuntimeException ex) {
+                    log.warn("recovery due retry failed executionId={} errorType={}", e.getId(), ex.getClass().getSimpleName());
+                }
+            }
+
+            // Expired-lease RUNNING executions
+            for (Execution e : executionRepository.findExpiredLeaseRunning(now)) {
+                recoverOne(e.getId(), now);
+            }
+        } catch (RuntimeException ex) {
+            log.error("recovery sweep failed errorType={}", ex.getClass().getSimpleName());
+        }
+    }
+
+    /** Testable single-execution recovery. Returns true if a retry was scheduled. */
+    public boolean recoverOne(UUID executionId, Instant now) {
+        try {
+            return Boolean.TRUE.equals(requiresNew.execute(s -> doRecoverOne(executionId, now)));
+        } catch (RuntimeException ex) {
+            log.warn("recovery failed executionId={} errorType={}", executionId, ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private boolean doRecoverOne(UUID executionId, Instant now) {
+        Execution execution = executionRepository.findByIdForUpdate(executionId).orElse(null);
+        if (execution == null || execution.getStatus() != ExecutionStatus.RUNNING) return false;
+        boolean expired = execution.getLeaseExpiresAt() == null || !execution.getLeaseExpiresAt().isAfter(now);
+        if (!expired) return false;
+
+        List<ExecutionStep> running = stepRepository.findByExecutionIdAndStatus(executionId, StepStatus.RUNNING);
+        execution.recordRecovery(now);
+
+        if (execution.getCancelRequestedAt() != null) {
+            executionRepository.saveAndFlush(execution);
+            lifecycleService.markCancelled(executionId);
+            log.info("recovery cancelled expired executionId={}", executionId);
+            return false;
+        }
+
+        boolean unsafe = running.stream().anyMatch(st -> !isSafeToReplay(st));
+        for (ExecutionStep st : running) {
+            stepService.markStepUncertain(st.getId());
+            log.warn("recovery uncertain step executionId={} nodeId={} nodeType={} safeToReplay={}",
+                    executionId, st.getNodeId(), st.getNodeType(), isSafeToReplay(st));
+        }
+        executionRepository.saveAndFlush(execution);
+
+        if (unsafe) {
+            ExecutionStep first = running.get(0);
+            lifecycleService.markFailed(executionId, first.getNodeId(), "UNCERTAIN_OUTCOME",
+                    "Execution was recovered after lease expiry with an uncertain external outcome; manual retry required.",
+                    FailureKind.UNKNOWN);
+            log.error("recovery dead-lettered uncertain executionId={}", executionId);
+            return false;
+        }
+
+        // Safe (or no step was running): reschedule now as a retry.
+        lifecycleService.markRetrying(executionId,
+                running.isEmpty() ? null : running.get(0).getNodeId(),
+                "RECOVERED", "Execution recovered after lease expiry.",
+                FailureKind.RETRYABLE, now, Math.max(1, execution.getMaxAttempts()));
+        log.info("recovery rescheduled executionId={} recoveryCount={}", executionId, execution.getRecoveryCount());
+        return true;
+    }
+
+    public static boolean isSafeToReplay(ExecutionStep step) {
+        return step != null && SAFE_REPLAY_TYPES.contains(step.getNodeType());
+    }
+
+    /** Eligibility helper for unit tests / engine gating. */
+    public static boolean isRecoverable(Execution e, Instant now, ExecutionStep runningStep) {
+        if (e == null || e.getStatus() != ExecutionStatus.RUNNING) return false;
+        if (e.getLeaseExpiresAt() != null && e.getLeaseExpiresAt().isAfter(now)) return false;
+        return runningStep == null || isSafeToReplay(runningStep);
+    }
+}
