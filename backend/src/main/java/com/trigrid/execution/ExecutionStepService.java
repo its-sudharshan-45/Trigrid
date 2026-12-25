@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,15 +20,26 @@ public class ExecutionStepService {
 
     private final ExecutionStepRepository stepRepository;
     private final ExecutionPayloadProcessor payloadProcessor;
+    private final AttemptHistoryService attemptHistory;
     private final Clock clock;
+
+    @Autowired
+    public ExecutionStepService(
+            ExecutionStepRepository stepRepository,
+            ExecutionPayloadProcessor payloadProcessor,
+            Clock clock,
+            AttemptHistoryService attemptHistory) {
+        this.stepRepository = Objects.requireNonNull(stepRepository, "stepRepository");
+        this.payloadProcessor = Objects.requireNonNull(payloadProcessor, "payloadProcessor");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.attemptHistory = attemptHistory;
+    }
 
     public ExecutionStepService(
             ExecutionStepRepository stepRepository,
             ExecutionPayloadProcessor payloadProcessor,
             Clock clock) {
-        this.stepRepository = Objects.requireNonNull(stepRepository, "stepRepository");
-        this.payloadProcessor = Objects.requireNonNull(payloadProcessor, "payloadProcessor");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this(stepRepository, payloadProcessor, clock, null);
     }
 
     @Transactional
@@ -38,6 +50,19 @@ public class ExecutionStepService {
             String nodeName,
             int sequenceNo,
             JsonNode input) {
+        return startStep(executionId, nodeId, nodeType, nodeName, sequenceNo, input, 1, executionId + ":" + nodeId);
+    }
+
+    @Transactional
+    public ExecutionStep startStep(
+            UUID executionId,
+            String nodeId,
+            String nodeType,
+            String nodeName,
+            int sequenceNo,
+            JsonNode input,
+            int maxAttempts,
+            String operationKey) {
         ExecutionStep step = stepRepository
                 .findByExecutionIdAndNodeId(executionId, nodeId)
                 .orElseGet(() -> new ExecutionStep(executionId, nodeId, nodeType, nodeName, sequenceNo));
@@ -45,8 +70,57 @@ public class ExecutionStepService {
             return step;
         }
         JsonNode storedInput = payloadProcessor.prepareNode(input);
+        step.setMaxAttempts(maxAttempts);
+        if (operationKey != null) step.setOperationKey(operationKey);
         step.markRunning(storedInput, clock.instant());
-        return stepRepository.saveAndFlush(step);
+        ExecutionStep saved = stepRepository.saveAndFlush(step);
+        if (attemptHistory != null) {
+            attemptHistory.startStepAttempt(executionId, saved.getId(), nodeId, saved.getAttempt());
+        }
+        return saved;
+    }
+
+    @Transactional
+    public ExecutionStep retryStep(UUID stepId, String code, String message, FailureKind kind, Instant resumeAt) {
+        ExecutionStep step = requireStep(stepId);
+        if (step.getStatus().isTerminal()) {
+            return step;
+        }
+        Instant now = clock.instant();
+        String safe = payloadProcessor.sanitizeMessage(message, 2000);
+        step.markRetrying(code, safe, kind, resumeAt, now);
+        ExecutionStep saved = stepRepository.saveAndFlush(step);
+        if (attemptHistory != null) {
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+                    StepStatus.RETRYING, code, safe, kind, false);
+        }
+        return saved;
+    }
+
+    @Transactional
+    public ExecutionStep failStep(UUID stepId, String code, String message, FailureKind kind) {
+        ExecutionStep step = requireStep(stepId);
+        if (step.getStatus().isTerminal()) {
+            return step;
+        }
+        String safe = payloadProcessor.sanitizeMessage(message, 2000);
+        step.markFailed(code, safe, kind, clock.instant());
+        ExecutionStep saved = stepRepository.saveAndFlush(step);
+        if (attemptHistory != null) {
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+                    StepStatus.FAILED, code, safe, kind, false);
+        }
+        return saved;
+    }
+
+    @Transactional
+    public void markStepUncertain(UUID stepId) {
+        ExecutionStep step = requireStep(stepId);
+        step.markUncertain(clock.instant());
+        stepRepository.save(step);
+        if (attemptHistory != null) {
+            attemptHistory.markStepAttemptsUncertain(step.getExecutionId(), step.getNodeId());
+        }
     }
 
     @Transactional
@@ -57,7 +131,12 @@ public class ExecutionStepService {
         }
         JsonNode storedOutput = payloadProcessor.prepareNode(output);
         step.markSucceeded(storedOutput, clock.instant());
-        return stepRepository.saveAndFlush(step);
+        ExecutionStep saved = stepRepository.saveAndFlush(step);
+        if (attemptHistory != null) {
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+                    StepStatus.SUCCESS, null, null, null, false);
+        }
+        return saved;
     }
 
     @Transactional
@@ -66,9 +145,8 @@ public class ExecutionStepService {
         if (step.getStatus().isTerminal()) {
             return step;
         }
-        String safeMessage = payloadProcessor.sanitizeMessage(errorMessage, 2000);
-        step.markFailed(errorCode, safeMessage, clock.instant());
-        return stepRepository.saveAndFlush(step);
+        ExecutionStep failed = failStep(stepId, errorCode, errorMessage, null);
+        return failed;
     }
 
     @Transactional

@@ -56,7 +56,7 @@ public class Execution {
     @Column(name = "trigger_payload", columnDefinition = "jsonb", updatable = false)
     private JsonNode triggerPayload;
 
-    @Column(name = "retry_of_execution_id", updatable = false)
+    @Column(name = "retry_of_execution_id")
     private UUID retryOfExecutionId;
 
     @Column(name = "failed_node_id", length = 64)
@@ -82,6 +82,31 @@ public class Execution {
 
     @Column(name = "duration_ms")
     private Long durationMs;
+
+    @Column(name = "current_attempt", nullable = false)
+    private int currentAttempt = 1;
+
+    @Column(name = "max_attempts", nullable = false)
+    private int maxAttempts = 4;
+
+    @Column(name = "next_retry_at")
+    private Instant nextRetryAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_kind", length = 20)
+    private FailureKind failureKind;
+
+    @Column(name = "cancel_requested_at")
+    private Instant cancelRequestedAt;
+
+    @Column(name = "recovery_count", nullable = false)
+    private int recoveryCount = 0;
+
+    @Column(name = "last_recovery_at")
+    private Instant lastRecoveryAt;
+
+    @Column(name = "idempotency_expires_at")
+    private Instant idempotencyExpiresAt;
 
     @Version
     @Column(name = "row_version", nullable = false)
@@ -136,8 +161,56 @@ public class Execution {
             this.startedAt = now;
         }
         this.lockedBy = workerId;
-        this.leaseExpiresAt = null;
+        this.leaseExpiresAt = now.plusSeconds(120);
+        this.nextRetryAt = null;
     }
+
+    void markRunning(String workerId, Instant now, Instant leaseExpiresAt, int attemptNo) {
+        if (this.status == ExecutionStatus.RETRYING) {
+            changeStatus(ExecutionStatus.RUNNING);
+        } else if (this.status == ExecutionStatus.RUNNING) {
+            // lease reclaim: already RUNNING, ownership transferred by caller after expiry check
+        } else {
+            changeStatus(ExecutionStatus.RUNNING);
+        }
+        if (this.startedAt == null) this.startedAt = now;
+        this.lockedBy = workerId;
+        this.leaseExpiresAt = leaseExpiresAt;
+        this.nextRetryAt = null;
+        if (attemptNo > 0) this.currentAttempt = attemptNo;
+    }
+
+    void renewLease(Instant leaseExpiresAt) {
+        this.leaseExpiresAt = leaseExpiresAt;
+    }
+
+    void markRetrying(Instant nextRetryAt, FailureKind kind, String code, String message) {
+        changeStatus(ExecutionStatus.RETRYING);
+        this.nextRetryAt = nextRetryAt;
+        this.failureKind = kind;
+        this.errorCode = code;
+        this.errorMessage = message;
+        this.lockedBy = null;
+        this.leaseExpiresAt = null;
+        this.finishedAt = null;
+    }
+
+    void recordRecovery(Instant now) {
+        this.recoveryCount++;
+        this.lastRecoveryAt = now;
+    }
+
+    void requestCancellation(Instant now) {
+        if (this.cancelRequestedAt == null) this.cancelRequestedAt = now;
+    }
+
+    void setRetryOfExecutionId(UUID retryOf) {
+        this.retryOfExecutionId = retryOf;
+    }
+
+    void setMaxAttempts(int max) { this.maxAttempts = Math.max(1, max); }
+    void setFailureKind(FailureKind k) { this.failureKind = k; }
+    void setIdempotencyExpiresAt(Instant t) { this.idempotencyExpiresAt = t; }
 
     void markSucceeded(Instant now) {
         changeStatus(ExecutionStatus.SUCCESS);
@@ -240,6 +313,15 @@ public class Execution {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    public int getCurrentAttempt() { return currentAttempt; }
+    public int getMaxAttempts() { return maxAttempts; }
+    public Instant getNextRetryAt() { return nextRetryAt; }
+    public FailureKind getFailureKind() { return failureKind; }
+    public Instant getCancelRequestedAt() { return cancelRequestedAt; }
+    public int getRecoveryCount() { return recoveryCount; }
+    public Instant getLastRecoveryAt() { return lastRecoveryAt; }
+    public Instant getIdempotencyExpiresAt() { return idempotencyExpiresAt; }
 
     public static JsonNode emptyPayload() {
         return JsonNodeFactory.instance.objectNode();
