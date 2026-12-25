@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
-import { getExecution, listExecutionLogs } from '../api/executionApi';
-import type { ExecutionDetail, ExecutionLog } from '../api/executionApi';
+import {
+  cancelExecution,
+  formatDuration,
+  getExecution,
+  listExecutionAttempts,
+  listExecutionLogs,
+  listExecutionRetries,
+  retryExecution,
+} from '../api/executionApi';
+import type { ExecutionAttempt, ExecutionDetail, ExecutionLog, StepAttempt } from '../api/executionApi';
 import { ExecutionStatusBadge, isTerminalExecutionStatus } from '../components/ExecutionStatusBadge';
 
 const POLL_INTERVAL_MS = 3000;
@@ -36,8 +44,12 @@ function prettyJson(value: unknown): string {
 
 export function ExecutionDetailPage() {
   const params = useParams();
+  const navigate = useNavigate();
   const executionId = params.executionId;
   const [detail, setDetail] = useState<ExecutionDetail | null>(null);
+  const [attempts, setAttempts] = useState<ExecutionAttempt[]>([]);
+  const [stepAttempts, setStepAttempts] = useState<StepAttempt[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [logs, setLogs] = useState<ExecutionLog[]>([]);
   const [levelFilter, setLevelFilter] = useState<ExecutionLog['level'] | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
@@ -79,6 +91,14 @@ export function ExecutionDetailPage() {
       active = false;
     };
   }, [executionId, reloadKey]);
+
+  useEffect(() => {
+    if (!executionId) return undefined;
+    let active = true;
+    listExecutionAttempts(executionId).then((r) => active && setAttempts(r)).catch(() => active && setAttempts([]));
+    listExecutionRetries(executionId).then((r) => active && setStepAttempts(r)).catch(() => active && setStepAttempts([]));
+    return () => { active = false; };
+  }, [executionId, detail?.id, detail?.status, reloadKey]);
 
   useEffect(() => {
     if (!executionId || detail === null) {
@@ -157,13 +177,67 @@ export function ExecutionDetailPage() {
           </div>
           <div>
             <dt className="text-slate-500">Duration</dt>
-            <dd>{detail.durationMs !== undefined ? `${detail.durationMs} ms` : '—'}</dd>
+            <dd>{formatDuration(detail.durationMs)}</dd>
           </div>
           <div>
             <dt className="text-slate-500">Workflow version</dt>
             <dd>{detail.workflowVersion ?? '—'}</dd>
           </div>
+          <div>
+            <dt className="text-slate-500">Attempt</dt>
+            <dd>
+              {detail.currentAttempt ?? 1}
+              {detail.maxAttempts ? ` / ${detail.maxAttempts}` : ''}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Next retry</dt>
+            <dd>{formatDate(detail.nextRetryAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Failure kind</dt>
+            <dd>{detail.failureKind ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Recoveries</dt>
+            <dd>{detail.recoveryCount ?? 0}</dd>
+          </div>
+          {detail.retryOfExecutionId ? (
+            <div>
+              <dt className="text-slate-500">Retry of</dt>
+              <dd>
+                <Link to={`/executions/${detail.retryOfExecutionId}`} className="text-cyan-300 hover:text-cyan-200">
+                  {detail.retryOfExecutionId.slice(0, 8)}…
+                </Link>
+              </dd>
+            </div>
+          ) : null}
+          {detail.cancelRequestedAt ? (
+            <div>
+              <dt className="text-slate-500">Cancellation requested</dt>
+              <dd>{formatDate(detail.cancelRequestedAt)}</dd>
+            </div>
+          ) : null}
         </dl>
+        {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+        <div className="mt-3 flex gap-2">
+          {!isTerminalExecutionStatus(detail.status) ? (
+            <Button
+              variant="secondary" size="sm"
+              onClick={() => { setActionError(null); cancelExecution(detail.id).then(() => setReloadKey((v) => v + 1)).catch((e: unknown) => setActionError(extractApiError(e).message)); }}
+            >
+              Cancel execution
+            </Button>
+          ) : null}
+          {detail.status === 'FAILED' ? (
+            <Button
+              variant="secondary" size="sm"
+              onClick={() => { setActionError(null); retryExecution(detail.id).then((r) => navigate(`/executions/${r.executionId}`)).catch((e: unknown) => setActionError(extractApiError(e).message)); }}
+            >
+              Retry execution
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {detail.status === 'FAILED' ? (
@@ -200,6 +274,16 @@ export function ExecutionDetailPage() {
                   </h3>
                   <span className="text-xs text-slate-500">{step.nodeId}</span>
                   <span className="text-xs text-slate-500">{step.nodeType}</span>
+                  <span className="text-xs text-slate-500">
+                    attempt {step.attempt}{step.maxAttempts ? ` / ${step.maxAttempts}` : ''}
+                    {step.resumeAt ? ` · next retry ${formatDate(step.resumeAt)}` : ''}
+                    {step.durationMs !== undefined ? ` · ${formatDuration(step.durationMs)}` : ''}
+                  </span>
+                  {step.outcomeUncertain ? (
+                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-300">
+                      Outcome uncertain
+                    </span>
+                  ) : null}
                   <span
                     className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
                       step.status === 'SUCCESS'
@@ -241,6 +325,42 @@ export function ExecutionDetailPage() {
               </article>
             ))}
           </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-white">Execution attempts</h2>
+        {attempts.length === 0 ? (
+          <p className="text-sm text-slate-400">No attempt history recorded yet.</p>
+        ) : (
+          <ol className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-sm">
+            {attempts.map((a) => (
+              <li key={a.id} className="flex flex-wrap gap-x-3 gap-y-0.5">
+                <span className="font-semibold text-slate-200">#{a.attemptNo} ({a.triggeredBy})</span>
+                <span className="text-slate-300">{a.status}</span>
+                {a.errorCode ? <span className="text-rose-300">{a.errorCode}{a.failureKind ? ` · ${a.failureKind}` : ''}</span> : null}
+                {a.nextRetryAt ? <span className="text-slate-400">next retry {formatDate(a.nextRetryAt)}</span> : null}
+                <span className="font-mono text-xs text-slate-500">{formatDate(a.startedAt ?? a.createdAt)}</span>
+                {a.durationMs !== undefined ? <span className="text-slate-500">{formatDuration(a.durationMs)}</span> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+        <h3 className="text-sm font-semibold text-white">Step attempts / retries</h3>
+        {stepAttempts.length === 0 ? (
+          <p className="text-sm text-slate-400">No step attempts recorded yet.</p>
+        ) : (
+          <ol className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-sm">
+            {stepAttempts.map((a) => (
+              <li key={a.id} className="flex flex-wrap gap-x-3 gap-y-0.5">
+                <span className="font-mono text-xs text-cyan-300">{a.nodeId}</span>
+                <span className="text-slate-300">#{a.attemptNo} · {a.status}</span>
+                {a.errorCode ? <span className="text-rose-300">{a.errorCode}</span> : null}
+                {a.outcomeUncertain ? <span className="text-amber-300">uncertain outcome</span> : null}
+                <span className="font-mono text-xs text-slate-500">{formatDate(a.startedAt ?? a.createdAt)}</span>
+              </li>
+            ))}
+          </ol>
         )}
       </section>
 

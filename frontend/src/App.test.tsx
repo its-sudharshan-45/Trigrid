@@ -34,19 +34,16 @@ describe('App routing and authentication shell', () => {
     expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument();
   });
 
-  it('shows the dashboard placeholder cards for an authenticated user', async () => {
+  it('shows the dashboard reliability cards for an authenticated user', async () => {
     authenticate();
     renderAppAt('/');
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(currentPath()).toBe('/dashboard');
-    expect(screen.getByRole('heading', { name: 'Workspace snapshot' })).toBeInTheDocument();
-    expect(screen.getByText('Placeholder data')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Workflows' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Active workflows' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Executions' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Success rate' })).toBeInTheDocument();
-    expect(screen.getByText('Welcome, Asha. Your authenticated workspace is ready.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Execution reliability' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recently failed executions' })).toBeInTheDocument();
+    expect(screen.queryByText('Placeholder data')).not.toBeInTheDocument();
+    expect(screen.getByText(/Welcome, Asha/)).toBeInTheDocument();
     expect(screen.getByText('asha@example.com')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Sign in to Trigrid' })).not.toBeInTheDocument();
   });

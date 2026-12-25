@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
-import { listExecutions } from '../api/executionApi';
+import { formatDuration, listExecutions } from '../api/executionApi';
 import type {
   ExecutionPagination,
   ExecutionStatus,
@@ -19,6 +19,7 @@ const STATUS_OPTIONS: { value: ExecutionStatus | 'ALL'; label: string }[] = [
   { value: 'ALL', label: 'All statuses' },
   { value: 'PENDING', label: 'Pending' },
   { value: 'RUNNING', label: 'Running' },
+  { value: 'RETRYING', label: 'Retrying' },
   { value: 'SUCCESS', label: 'Success' },
   { value: 'FAILED', label: 'Failed' },
   { value: 'CANCELLED', label: 'Cancelled' },
@@ -83,11 +84,13 @@ export function ExecutionsPage() {
   }, [page, statusFilter, reloadKey]);
 
   useEffect(() => {
+    const hasActive = items.some((e) => ['PENDING', 'RUNNING', 'RETRYING'].includes(e.status));
+    if (!hasActive && items.length > 0) return undefined;
     const timer = window.setInterval(() => {
       setReloadKey((value) => value + 1);
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [items]);
 
   function handleStatusChange(event: ChangeEvent<HTMLSelectElement>) {
     setStatusFilter(event.target.value as ExecutionStatus | 'ALL');
@@ -148,6 +151,7 @@ export function ExecutionsPage() {
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Trigger</th>
                 <th className="px-4 py-3 font-medium">Error</th>
+                <th className="px-4 py-3 font-medium">Attempt</th>
                 <th className="px-4 py-3 font-medium">Created</th>
                 <th className="px-4 py-3 font-medium">Duration</th>
               </tr>
@@ -174,11 +178,20 @@ export function ExecutionsPage() {
                   <td className="px-4 py-3 text-slate-300">{execution.triggerType}</td>
                   <td className="px-4 py-3 text-rose-300">
                     {execution.errorCode ?? execution.failedNodeId ?? '—'}
+                    {execution.failureKind ? (
+                      <span className="block text-xs text-slate-500">{execution.failureKind}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3 text-slate-300">
+                    {execution.currentAttempt !== undefined
+                      ? `${execution.currentAttempt}${execution.maxAttempts ? ` / ${execution.maxAttempts}` : ''}`
+                      : '—'}
+                    {execution.nextRetryAt ? (
+                      <span className="block text-xs text-slate-500">next {formatDate(execution.nextRetryAt)}</span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-slate-300">{formatDate(execution.createdAt)}</td>
-                  <td className="px-4 py-3 text-slate-300">
-                    {execution.durationMs !== undefined ? `${execution.durationMs} ms` : '—'}
-                  </td>
+                  <td className="px-4 py-3 text-slate-300">{formatDuration(execution.durationMs)}</td>
                 </tr>
               ))}
             </tbody>
