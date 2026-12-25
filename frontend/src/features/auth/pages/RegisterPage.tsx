@@ -10,6 +10,7 @@ import { registerFormSchema, zodFieldErrors } from '../../../lib/validation';
 import type { RegisterFormValues } from '../../../lib/validation';
 import { registerAccount } from '../api/authApi';
 import { AuthCard } from '../components/AuthCard';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 const INITIAL_VALUES: RegisterFormValues = {
   email: '',
@@ -88,7 +89,9 @@ export function RegisterPage() {
         </p>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <div className="space-y-5">
+        <GoogleSignInButton />
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {formError !== null ? <Alert tone="error">{formError}</Alert> : null}
 
         <TextField
@@ -136,7 +139,8 @@ export function RegisterPage() {
         <Button type="submit" fullWidth disabled={submitting}>
           {submitting ? 'Creating account…' : 'Create account'}
         </Button>
-      </form>
+        </form>
+      </div>
     </AuthCard>
   );
 }

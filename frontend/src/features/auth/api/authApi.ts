@@ -67,6 +67,27 @@ export async function registerAccount(input: RegisterAccountInput): Promise<void
   registerResponseSchema.parse(response.data);
 }
 
+const googleConfigSchema = z.object({
+  enabled: z.boolean(),
+  supabaseUrl: z.string().nullable().optional(),
+});
+
+export type GoogleConfig = z.infer<typeof googleConfigSchema>;
+
+export async function getGoogleConfig(): Promise<GoogleConfig> {
+  const response = await apiClient.get('/auth/google/config');
+  return googleConfigSchema.parse(response.data.data ?? response.data);
+}
+
+export async function loginWithGoogle(accessToken: string): Promise<LoginResult> {
+  const response = await apiClient.post<LoginEnvelope>('/auth/google', { accessToken });
+  const parsed = loginResponseSchema.parse(response.data);
+  return {
+    accessToken: parsed.data.accessToken,
+    user: toAuthUser(parsed.data.user),
+  };
+}
+
 export async function loginAccount(input: LoginAccountInput): Promise<LoginResult> {
   const response = await apiClient.post<LoginEnvelope>('/auth/login', input);
   const parsed = loginResponseSchema.parse(response.data);

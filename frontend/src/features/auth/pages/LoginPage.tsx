@@ -12,6 +12,7 @@ import { resolvePostLoginDestination } from '../../../lib/navigation';
 import { useAuthStore } from '../../../stores/authStore';
 import { loginAccount } from '../api/authApi';
 import { AuthCard } from '../components/AuthCard';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 type LoginLocationState = {
   from?: unknown;
@@ -93,7 +94,9 @@ export function LoginPage() {
         </p>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <div className="space-y-5">
+        <GoogleSignInButton />
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {registrationNotice !== null ? <Alert tone="success">{registrationNotice}</Alert> : null}
         {formError !== null ? <Alert tone="error">{formError}</Alert> : null}
 
@@ -121,7 +124,8 @@ export function LoginPage() {
         <Button type="submit" fullWidth disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
-      </form>
+        </form>
+      </div>
     </AuthCard>
   );
 }
