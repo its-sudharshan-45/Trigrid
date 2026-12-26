@@ -19,7 +19,18 @@ public record TrigridProperties(
 
     public record EncryptionProperties(String key, int keyVersion) {}
 
-    public record RateLimitProperties(boolean enabled) {}
+    public record RateLimitProperties(boolean enabled, Integer webhookPerMinute) {
+
+        public RateLimitProperties {
+            webhookPerMinute = webhookPerMinute == null || webhookPerMinute < 1
+                    ? 60
+                    : Math.min(webhookPerMinute, 100_000);
+        }
+
+        public RateLimitProperties(boolean enabled) {
+            this(enabled, 60);
+        }
+    }
 
     public record AiProperties(String apiKey, String model) {}
 }
