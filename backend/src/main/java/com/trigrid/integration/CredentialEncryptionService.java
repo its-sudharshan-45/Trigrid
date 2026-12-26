@@ -63,13 +63,19 @@ public class CredentialEncryptionService {
     public String encrypt(UUID credentialId, UUID ownerId, String plaintext) {
         Objects.requireNonNull(credentialId, "credentialId");
         Objects.requireNonNull(ownerId, "ownerId");
+        return encryptWithAad(credentialId + ":" + ownerId, plaintext);
+    }
+
+    /** Phase 7: encrypt with a caller-supplied AAD context (e.g. webhook HMAC secrets). */
+    public String encryptWithAad(String aadContext, String plaintext) {
+        Objects.requireNonNull(aadContext, "aadContext");
         Objects.requireNonNull(plaintext, "plaintext");
         byte[] iv = new byte[IV_BYTES];
         secureRandom.nextBytes(iv);
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(aad(credentialId, ownerId));
+            cipher.updateAAD(aadContext.getBytes(StandardCharsets.UTF_8));
             byte[] encrypted = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             byte[] combined = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, combined, 0, iv.length);
@@ -85,8 +91,16 @@ public class CredentialEncryptionService {
         if (credential.getId() == null || credential.getOwnerId() == null) {
             throw new IllegalStateException("Credential identifier is required for decryption.");
         }
+        return decryptWithAad(
+                credential.getId() + ":" + credential.getOwnerId(), credential.getSecretEncrypted());
+    }
+
+    /** Phase 7: decrypt with a caller-supplied AAD context (e.g. webhook HMAC secrets). */
+    public String decryptWithAad(String aadContext, String ciphertextBase64) {
+        Objects.requireNonNull(aadContext, "aadContext");
+        Objects.requireNonNull(ciphertextBase64, "ciphertextBase64");
         try {
-            byte[] combined = Base64.getDecoder().decode(credential.getSecretEncrypted());
+            byte[] combined = Base64.getDecoder().decode(ciphertextBase64);
             if (combined.length <= IV_BYTES) {
                 throw new IllegalStateException("Credential ciphertext is malformed.");
             }
@@ -94,7 +108,7 @@ public class CredentialEncryptionService {
             System.arraycopy(combined, 0, iv, 0, IV_BYTES);
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(aad(credential.getId(), credential.getOwnerId()));
+            cipher.updateAAD(aadContext.getBytes(StandardCharsets.UTF_8));
             byte[] plaintext = cipher.doFinal(combined, IV_BYTES, combined.length - IV_BYTES);
             return new String(plaintext, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException ex) {

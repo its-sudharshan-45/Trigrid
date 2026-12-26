@@ -4,7 +4,9 @@ import com.trigrid.common.response.ApiResponse;
 import com.trigrid.common.security.AuthenticatedUser;
 import com.trigrid.config.OpenApiConfig;
 import com.trigrid.integration.dto.CreateIntegrationRequest;
+import com.trigrid.integration.dto.IntegrationProviderResponse;
 import com.trigrid.integration.dto.IntegrationResponse;
+import com.trigrid.integration.dto.IntegrationTestResponse;
 import com.trigrid.integration.dto.UpdateIntegrationRequest;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
@@ -27,9 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class IntegrationController {
 
     private final IntegrationService integrationService;
+    private final IntegrationProviderRegistry providerRegistry;
 
-    public IntegrationController(IntegrationService integrationService) {
+    public IntegrationController(
+            IntegrationService integrationService, IntegrationProviderRegistry providerRegistry) {
         this.integrationService = integrationService;
+        this.providerRegistry = providerRegistry;
     }
 
     @GetMapping
@@ -58,6 +63,30 @@ public class IntegrationController {
             @PathVariable UUID id,
             @RequestBody UpdateIntegrationRequest request) {
         return ApiResponse.ok(integrationService.update(currentUser.id(), id, request));
+    }
+
+    @GetMapping("/providers")
+    public ApiResponse<List<IntegrationProviderResponse>> providers() {
+        return ApiResponse.ok(
+                providerRegistry.all().stream().map(IntegrationProviderResponse::from).toList());
+    }
+
+    @PostMapping("/{id}/test")
+    public ApiResponse<IntegrationTestResponse> test(
+            @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        return ApiResponse.ok(integrationService.test(currentUser.id(), id));
+    }
+
+    @PostMapping("/{id}/activate")
+    public ApiResponse<IntegrationResponse> activate(
+            @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        return ApiResponse.ok(integrationService.activate(currentUser.id(), id));
+    }
+
+    @PostMapping("/{id}/deactivate")
+    public ApiResponse<IntegrationResponse> deactivate(
+            @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        return ApiResponse.ok(integrationService.deactivate(currentUser.id(), id));
     }
 
     @DeleteMapping("/{id}")
