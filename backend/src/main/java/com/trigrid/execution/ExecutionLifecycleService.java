@@ -81,6 +81,21 @@ public class ExecutionLifecycleService {
             UUID parentExecutionId,
             String parentNodeId,
             int depth) {
+        return create(workflowId, workflowVersionId, triggerType, triggerPayload, idempotencyKey,
+                parentExecutionId, parentNodeId, depth, null);
+    }
+
+    /** Phase 7: create with optional trigger metadata (webhook envelope). */
+    public ExecutionCreation create(
+            UUID workflowId,
+            UUID workflowVersionId,
+            ExecutionTriggerType triggerType,
+            JsonNode triggerPayload,
+            String idempotencyKey,
+            UUID parentExecutionId,
+            String parentNodeId,
+            int depth,
+            JsonNode triggerMetadata) {
         Objects.requireNonNull(workflowId, "workflowId");
         Objects.requireNonNull(workflowVersionId, "workflowVersionId");
         Objects.requireNonNull(triggerType, "triggerType");
@@ -94,6 +109,9 @@ public class ExecutionLifecycleService {
                         workflowId, workflowVersionId, triggerType, storedPayload, normalizedKey);
                 if (parentExecutionId != null || depth > 0) {
                     execution.setParent(parentExecutionId, parentNodeId, depth);
+                }
+                if (triggerMetadata != null) {
+                    execution.setTriggerMetadata(triggerMetadata);
                 }
                 Execution saved = executionRepository.saveAndFlush(execution);
                 logService.log(

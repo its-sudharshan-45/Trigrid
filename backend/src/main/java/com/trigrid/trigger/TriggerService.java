@@ -17,7 +17,8 @@ public interface TriggerService {
             JsonNode payload,
             String idempotencyKey,
             UUID userId,
-            Integer version) {
+            Integer version,
+            JsonNode metadata) {
 
         public TriggerRequest(
                 UUID workflowId,
@@ -25,7 +26,17 @@ public interface TriggerService {
                 JsonNode payload,
                 String idempotencyKey,
                 UUID userId) {
-            this(workflowId, triggerType, payload, idempotencyKey, userId, null);
+            this(workflowId, triggerType, payload, idempotencyKey, userId, null, null);
+        }
+
+        public TriggerRequest(
+                UUID workflowId,
+                String triggerType,
+                JsonNode payload,
+                String idempotencyKey,
+                UUID userId,
+                Integer version) {
+            this(workflowId, triggerType, payload, idempotencyKey, userId, version, null);
         }
     }
 

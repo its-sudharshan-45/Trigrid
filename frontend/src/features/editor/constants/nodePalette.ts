@@ -49,6 +49,10 @@ const NODE_DEFINITIONS: Record<
     label: 'HTTP request',
     description: 'Call an external HTTP endpoint.',
   },
+  ACTION_OUTBOUND_WEBHOOK: {
+    label: 'Outbound webhook',
+    description: 'Send an event payload to an external URL.',
+  },
   ACTION_DATABASE: {
     label: 'Database',
     description: 'Read, upsert, or delete a record.',
@@ -121,6 +125,7 @@ const SECTION_DEFINITIONS: Record<
     types: [
       'ACTION_SEND_EMAIL',
       'ACTION_HTTP_REQUEST',
+      'ACTION_OUTBOUND_WEBHOOK',
       'ACTION_DATABASE',
       'ACTION_NOTIFICATION',
       'ACTION_DELAY',

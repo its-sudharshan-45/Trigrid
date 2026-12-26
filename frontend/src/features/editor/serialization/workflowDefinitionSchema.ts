@@ -63,6 +63,7 @@ export const workflowSettingsSchema = z.preprocess(
 const webhookConfigSchema = z
   .object({
     requireSignature: z.boolean().optional(),
+    dedupeIdenticalBodiesSeconds: integerSchema.optional(),
   })
   .passthrough();
 
@@ -118,6 +119,18 @@ const emailConfigSchema = z
 const httpConfigSchema = z
   .object({
     method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+    url: z.string(),
+    headers: z.record(z.string(), z.string()).optional(),
+    query: z.record(z.string(), z.string()).optional(),
+    body: z.unknown().optional(),
+    integrationId: z.string().optional(),
+    timeoutMs: integerSchema.optional(),
+  })
+  .passthrough();
+
+const outboundWebhookConfigSchema = z
+  .object({
+    method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']),
     url: z.string(),
     headers: z.record(z.string(), z.string()).optional(),
     query: z.record(z.string(), z.string()).optional(),
@@ -232,6 +245,7 @@ export const workflowNodeSchema = z.discriminatedUnion('type', [
   createNodeSchema('CONDITION', conditionConfigSchema),
   createNodeSchema('ACTION_SEND_EMAIL', emailConfigSchema),
   createNodeSchema('ACTION_HTTP_REQUEST', httpConfigSchema),
+  createNodeSchema('ACTION_OUTBOUND_WEBHOOK', outboundWebhookConfigSchema),
   createNodeSchema('ACTION_DATABASE', databaseConfigSchema),
   createNodeSchema('ACTION_NOTIFICATION', notificationConfigSchema),
   createNodeSchema('ACTION_DELAY', delayConfigSchema),

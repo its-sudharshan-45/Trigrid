@@ -52,6 +52,7 @@ final class NodeConfigValidator {
             case "CONDITION" -> validateCondition(nodeId, config, errors);
             case "ACTION_SEND_EMAIL" -> validateEmail(nodeId, config, references, errors);
             case "ACTION_HTTP_REQUEST" -> validateHttp(nodeId, config, references, errors);
+            case "ACTION_OUTBOUND_WEBHOOK" -> validateOutboundWebhook(nodeId, config, references, errors);
             case "ACTION_DATABASE" -> validateDatabase(nodeId, config, errors);
             case "ACTION_NOTIFICATION" -> validateNotification(nodeId, config, errors);
             case "ACTION_DELAY" -> validateDelay(nodeId, config, errors);
@@ -186,6 +187,31 @@ final class NodeConfigValidator {
         String method = requireText(nodeId, config, "method", "method", errors);
         if (method != null && !HTTP_METHODS.contains(method)) {
             errors.add(error(nodeId, INVALID_CONFIG, "'method' must be one of " + sorted(HTTP_METHODS)));
+        }
+        requireText(nodeId, config, "url", "url", errors);
+        validateIntegrationId(nodeId, config, false, references, errors);
+        validateOptionalObject(nodeId, config, "headers", errors);
+        validateOptionalObject(nodeId, config, "query", errors);
+        JsonNode timeoutNode = field(config, "timeoutMs");
+        if (!isAbsent(timeoutNode)) {
+            Long timeout = integralValue(timeoutNode);
+            if (timeout == null || timeout <= 0) {
+                errors.add(error(nodeId, INVALID_CONFIG, "'timeoutMs' must be a positive integer"));
+            }
+        }
+    }
+
+    private static final Set<String> OUTBOUND_WEBHOOK_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+
+    private static void validateOutboundWebhook(
+            String nodeId, JsonNode config, List<IntegrationReference> references, List<ValidationError> errors) {
+        JsonNode methodNode = field(config, "method");
+        if (!isAbsent(methodNode)) {
+            String method = requireText(nodeId, config, "method", "method", errors);
+            if (method != null && !OUTBOUND_WEBHOOK_METHODS.contains(method)) {
+                errors.add(error(nodeId, INVALID_CONFIG,
+                        "'method' must be one of " + sorted(OUTBOUND_WEBHOOK_METHODS)));
+            }
         }
         requireText(nodeId, config, "url", "url", errors);
         validateIntegrationId(nodeId, config, false, references, errors);

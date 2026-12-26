@@ -121,7 +121,8 @@ public class TriggerServiceImpl implements TriggerService {
         }
         WorkflowVersion activeVersion = workflow.getActiveVersion();
         return createAndEnqueue(
-                workflow.getId(), activeVersion.getId(), triggerType, payload, request.idempotencyKey());
+                workflow.getId(), activeVersion.getId(), triggerType, payload, request.idempotencyKey(),
+                request.metadata());
     }
 
     private ExecutionCreationResult createAndEnqueue(
@@ -130,8 +131,20 @@ public class TriggerServiceImpl implements TriggerService {
             ExecutionTriggerType triggerType,
             JsonNode payload,
             String idempotencyKey) {
-        ExecutionCreation creation = lifecycleService.create(
-                workflowId, workflowVersionId, triggerType, payload, idempotencyKey);
+        return createAndEnqueue(workflowId, workflowVersionId, triggerType, payload, idempotencyKey, null);
+    }
+
+    private ExecutionCreationResult createAndEnqueue(
+            UUID workflowId,
+            UUID workflowVersionId,
+            ExecutionTriggerType triggerType,
+            JsonNode payload,
+            String idempotencyKey,
+            JsonNode metadata) {
+        ExecutionCreation creation = metadata == null
+                ? lifecycleService.create(workflowId, workflowVersionId, triggerType, payload, idempotencyKey)
+                : lifecycleService.create(
+                        workflowId, workflowVersionId, triggerType, payload, idempotencyKey, null, null, 0, metadata);
         if (!creation.duplicate()) {
             jobQueue.enqueue(new ExecutionJob(creation.executionId(), 1));
         }

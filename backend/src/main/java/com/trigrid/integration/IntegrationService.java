@@ -6,16 +6,27 @@ import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
 import com.trigrid.common.port.IntegrationOwnershipPort;
+import com.trigrid.common.port.IntegrationUsagePort;
+import com.trigrid.common.port.OutboundHttpTestPort;
 import com.trigrid.integration.IntegrationConfigValidator.ValidatedConfig;
 import com.trigrid.integration.dto.CreateIntegrationRequest;
 import com.trigrid.integration.dto.IntegrationResponse;
+import com.trigrid.integration.dto.IntegrationTestResponse;
 import com.trigrid.integration.dto.UpdateIntegrationRequest;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,17 +44,43 @@ public class IntegrationService implements IntegrationOwnershipPort {
 
     public static final int MAX_NAME_LENGTH = 120;
 
+    private static final int TEST_TIMEOUT_MS = 5_000;
+
     private final IntegrationRepository integrationRepository;
     private final CredentialRepository credentialRepository;
     private final CredentialService credentialService;
+    private final IntegrationUsagePort usagePort;
+    private final OutboundHttpTestPort testPort;
+    private final IntegrationRequestRecorder recorder;
+    private final Map<String, IntegrationAuthenticator> authenticators;
 
     public IntegrationService(
             IntegrationRepository integrationRepository,
             CredentialRepository credentialRepository,
             CredentialService credentialService) {
+        this(integrationRepository, credentialRepository, credentialService, null, null, null, List.of());
+    }
+
+    @Autowired
+    public IntegrationService(
+            IntegrationRepository integrationRepository,
+            CredentialRepository credentialRepository,
+            CredentialService credentialService,
+            IntegrationUsagePort usagePort,
+            OutboundHttpTestPort testPort,
+            IntegrationRequestRecorder recorder,
+            List<IntegrationAuthenticator> authenticators) {
         this.integrationRepository = Objects.requireNonNull(integrationRepository, "integrationRepository");
         this.credentialRepository = Objects.requireNonNull(credentialRepository, "credentialRepository");
         this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
+        this.usagePort = usagePort;
+        this.testPort = testPort;
+        this.recorder = recorder;
+        Map<String, IntegrationAuthenticator> byType = new java.util.HashMap<>();
+        if (authenticators != null) {
+            authenticators.forEach(a -> byType.put(a.authType(), a));
+        }
+        this.authenticators = Map.copyOf(byType);
     }
 
     @Override
@@ -141,7 +178,112 @@ public class IntegrationService implements IntegrationOwnershipPort {
     }
 
     @Transactional
+    public IntegrationResponse activate(UUID ownerId, UUID integrationId) {
+        Integration integration = loadOwned(ownerId, integrationId);
+        integration.updateStatus(IntegrationStatus.ACTIVE);
+        Integration saved = integrationRepository.saveAndFlush(integration);
+        log.info("Integration activated integrationId={} ownerId={}", integrationId, ownerId);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public IntegrationResponse deactivate(UUID ownerId, UUID integrationId) {
+        Integration integration = loadOwned(ownerId, integrationId);
+        integration.updateStatus(IntegrationStatus.DISABLED);
+        Integration saved = integrationRepository.saveAndFlush(integration);
+        log.info("Integration deactivated integrationId={} ownerId={}", integrationId, ownerId);
+        return toResponse(saved);
+    }
+
+    /**
+     * Phase 7: connectivity test. HTTP_API issues a guarded GET to the base
+     * URL (through the SSRF-safe transport port); SMTP probes host:port with
+     * a TCP connect (no mail is sent). Never exposes secrets or bodies.
+     */
+    @Transactional
+    public IntegrationTestResponse test(UUID ownerId, UUID integrationId) {
+        Integration integration = loadOwned(ownerId, integrationId);
+        Instant now = Instant.now();
+        OutboundHttpTestPort.TestResult result;
+        String url = null;
+        String method = "GET";
+        try {
+            if (integration.getType() == IntegrationType.SMTP) {
+                String host = textOrNull(integration.getConfig().get("host"));
+                long port = integration.getConfig().get("port").asLong();
+                url = host + ":" + port;
+                method = null;
+                result = testSmtp(host, (int) port);
+            } else {
+                JsonNode config = integration.getConfig();
+                url = textOrNull(config.get("baseUrl"));
+                if (url == null) {
+                    throw new IllegalStateException("Integration base URL is missing.");
+                }
+                Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                applyAuthForTest(ownerId, integration, headers);
+                if (testPort == null) {
+                    throw new IllegalStateException("HTTP test transport is not available.");
+                }
+                result = testPort.testGet(url, headers, TEST_TIMEOUT_MS);
+            }
+        } catch (RuntimeException ex) {
+            result = new OutboundHttpTestPort.TestResult(
+                    false, null, 0L, "INTEGRATION_TEST_FAILED");
+        }
+        integration.markTested(now);
+        if (integration.getStatus() != IntegrationStatus.DISABLED) {
+            integration.updateStatus(result.ok() ? IntegrationStatus.ACTIVE : IntegrationStatus.ERROR);
+        }
+        integrationRepository.saveAndFlush(integration);
+        if (recorder != null) {
+            recorder.record(new IntegrationRequestRecord(
+                    ownerId, IntegrationRequestRecord.OUTBOUND, IntegrationRequestRecord.KIND_INTEGRATION_TEST,
+                    null, null, null, integrationId, method, url, result.statusCode(), result.ok(), false,
+                    result.ok() ? null : result.errorCode(),
+                    result.ok() ? null : "Integration test failed.", null, result.latencyMs(), 1, null));
+        }
+        log.info("Integration tested integrationId={} ownerId={} ok={} statusCode={}",
+                integrationId, ownerId, result.ok(), result.statusCode());
+        return new IntegrationTestResponse(
+                integrationId, result.ok(), result.statusCode(), result.latencyMs(), result.errorCode(), now);
+    }
+
+    private OutboundHttpTestPort.TestResult testSmtp(String host, int port) {
+        long started = System.nanoTime();
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), TEST_TIMEOUT_MS);
+            long latency = (System.nanoTime() - started) / 1_000_000;
+            return new OutboundHttpTestPort.TestResult(true, null, latency, null);
+        } catch (IOException ex) {
+            long latency = (System.nanoTime() - started) / 1_000_000;
+            return new OutboundHttpTestPort.TestResult(false, null, latency, "SMTP_UNAVAILABLE");
+        }
+    }
+
+    private void applyAuthForTest(UUID ownerId, Integration integration, Map<String, String> headers) {
+        JsonNode config = integration.getConfig();
+        String authType = textOrDefault(config.get("authType"), "BEARER");
+        if ("NONE".equals(authType)) {
+            return;
+        }
+        if (integration.getCredentialId() == null) {
+            throw new IllegalStateException("Integration has no stored credential.");
+        }
+        IntegrationAuthenticator authenticator = authenticators.get(authType);
+        if (authenticator == null) {
+            throw new IllegalStateException("Unsupported auth type.");
+        }
+        String header = textOrDefault(config.get("apiKeyHeader"), "X-API-Key");
+        authenticator.apply(
+                () -> credentialService.decrypt(ownerId, integration.getCredentialId()), header, headers);
+    }
+
+    @Transactional
     public void delete(UUID ownerId, UUID integrationId) {
+        if (usagePort != null && usagePort.isUsedByActiveWorkflow(integrationId, ownerId)) {
+            throw new TrigridException(ErrorCode.INTEGRATION_IN_USE);
+        }
         Integration integration = loadOwned(ownerId, integrationId);
         UUID credentialId = integration.getCredentialId();
         integrationRepository.delete(integration);
@@ -175,6 +317,19 @@ public class IntegrationService implements IntegrationOwnershipPort {
     @Transactional(readOnly = true)
     public String decryptCredential(UUID ownerId, UUID credentialId) {
         return credentialService.decrypt(ownerId, credentialId);
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node == null || !node.isTextual()) {
+            return null;
+        }
+        String text = node.asText().trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    private static String textOrDefault(JsonNode node, String fallback) {
+        String text = textOrNull(node);
+        return text == null ? fallback : text;
     }
 
     private Integration loadOwned(UUID ownerId, UUID integrationId) {

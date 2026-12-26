@@ -52,7 +52,12 @@ public class ExecutionContextFactory {
                 trigger.put("body", payloadOrEmpty(payload));
                 trigger.put("eventId", execution.getIdempotencyKey());
                 trigger.put("receivedAt", receivedAt.toString());
-                trigger.put("headers", new LinkedHashMap<String, Object>());
+                JsonNode metadata = execution.getTriggerMetadata();
+                trigger.put("headers", metadataField(metadata, "headers"));
+                trigger.put("query", metadataField(metadata, "query"));
+                trigger.put("method", metadata == null || metadata.get("method") == null
+                        ? "POST"
+                        : metadata.get("method").asText());
             }
             case MANUAL -> {
                 trigger.put("body", payloadOrEmpty(payload));
@@ -95,6 +100,14 @@ public class ExecutionContextFactory {
             return JsonNodeFactory.instance.objectNode();
         }
         return payload.deepCopy();
+    }
+
+    private static JsonNode metadataField(JsonNode metadata, String field) {
+        if (metadata == null || !metadata.isObject()) {
+            return JsonNodeFactory.instance.objectNode();
+        }
+        JsonNode value = metadata.get(field);
+        return value == null || value.isNull() ? JsonNodeFactory.instance.objectNode() : value.deepCopy();
     }
 
     private static JsonNode objectField(JsonNode payload, String field) {

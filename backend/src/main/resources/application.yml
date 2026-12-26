@@ -67,6 +67,7 @@ trigrid:
     key-version: ${TRIGRID_ENCRYPTION_KEY_VERSION:1}
   rate-limits:
     enabled: ${TRIGRID_RATE_LIMITS_ENABLED:true}
+    webhook-per-minute: ${TRIGRID_WEBHOOK_RATE_PER_MINUTE:60}
   execution:
     default-timeout-seconds: ${TRIGRID_EXECUTION_DEFAULT_TIMEOUT_SECONDS:300}
     max-timeout-seconds: ${TRIGRID_EXECUTION_MAX_TIMEOUT_SECONDS:900}

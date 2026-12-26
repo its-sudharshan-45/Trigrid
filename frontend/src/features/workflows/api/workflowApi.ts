@@ -82,6 +82,7 @@ const workflowStatusResponseSchema = z.object({
     id: z.string().uuid(),
     status: workflowStatusSchema,
     activeVersion: z.number().int().positive().nullish(),
+    webhookSecret: z.string().nullish(),
   }),
 });
 
@@ -164,6 +165,49 @@ export async function activateWorkflow(
     components['schemas']['ApiResponseWorkflowStatusResponse']
   >(`/workflows/${encodeURIComponent(workflowId)}/activate`, body);
   return workflowStatusResponseSchema.parse(response.data).data;
+}
+
+const rotateWebhookTokenResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    url: z.string().min(1),
+    tokenShownOnce: z.boolean(),
+  }),
+});
+
+const rotateWebhookSecretResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    secret: z.string().min(1),
+    tokenShownOnce: z.boolean(),
+  }),
+});
+
+export type RotateWebhookTokenResult = z.infer<
+  typeof rotateWebhookTokenResponseSchema
+>['data'];
+export type RotateWebhookSecretResult = z.infer<
+  typeof rotateWebhookSecretResponseSchema
+>['data'];
+
+/** Phase 7: rotate the webhook URL token; the new URL is shown exactly once. */
+export async function rotateWebhookToken(
+  workflowId: string,
+): Promise<RotateWebhookTokenResult> {
+  const response = await apiClient.post<unknown>(
+    `/workflows/${encodeURIComponent(workflowId)}/webhook-token/rotate`,
+  );
+  return rotateWebhookTokenResponseSchema.parse(response.data).data;
+}
+
+/** Phase 7: rotate the webhook HMAC signing secret; shown exactly once. */
+export async function rotateWebhookSecret(
+  workflowId: string,
+): Promise<RotateWebhookSecretResult> {
+  const response = await apiClient.post<unknown>(
+    `/workflows/${encodeURIComponent(workflowId)}/webhook-secret/rotate`,
+  );
+  return rotateWebhookSecretResponseSchema.parse(response.data).data;
 }
 
 export async function deactivateWorkflow(workflowId: string): Promise<WorkflowStatusResult> {

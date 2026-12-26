@@ -31,7 +31,8 @@ public final class NodeSpecRegistry {
             "ACTION_LOG",
             "ACTION_SET_VARIABLE",
             "ACTION_TRANSFORM",
-            "ACTION_SUB_WORKFLOW");
+            "ACTION_SUB_WORKFLOW",
+            "ACTION_OUTBOUND_WEBHOOK");
 
     public static final Set<String> SUPPORTED_APP_EVENTS = Set.of("USER_REGISTERED");
 
