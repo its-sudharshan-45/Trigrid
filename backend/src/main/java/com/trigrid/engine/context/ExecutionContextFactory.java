@@ -68,6 +68,11 @@ public class ExecutionContextFactory {
                 trigger.put("payload", payloadOrEmpty(payload));
             }
             case RETRY -> trigger.put("body", payloadOrEmpty(payload));
+            case SUB_WORKFLOW -> {
+                trigger.put("body", payloadOrEmpty(payload));
+                trigger.put("userId", ownerId == null ? null : ownerId.toString());
+                trigger.put("receivedAt", receivedAt.toString());
+            }
         }
         return trigger;
     }
