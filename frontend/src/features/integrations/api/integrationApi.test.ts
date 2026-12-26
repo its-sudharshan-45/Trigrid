@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../../lib/apiClient';
 import { axiosResponse } from '../../../test/testUtils';
 import {
+  activateIntegration,
   createIntegration,
+  deactivateIntegration,
   deleteIntegration,
+  listIntegrationProviders,
+  listIntegrationRequests,
   listIntegrations,
+  testIntegration,
   updateIntegration,
 } from './integrationApi';
 
@@ -94,6 +99,83 @@ describe('integrationApi', () => {
     await deleteIntegration(INTEGRATION_ID);
 
     expect(deleteSpy).toHaveBeenCalledWith(`/integrations/${INTEGRATION_ID}`);
+  });
+
+  it('lists providers, tests, toggles, and reads request history', async () => {
+    const getSpy = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce(
+        axiosResponse({
+          success: true,
+          data: [
+            {
+              type: 'HTTP_API',
+              displayName: 'HTTP API',
+              description: 'Call an HTTP API.',
+              authTypes: ['BEARER', 'NONE'],
+              requiresSecret: true,
+              fields: [{ name: 'baseUrl', label: 'Base URL', kind: 'url', required: true, hint: '' }],
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        axiosResponse({
+          success: true,
+          data: [
+            {
+              id: '77777777-7777-4777-8777-777777777777',
+              direction: 'OUTBOUND',
+              kind: 'OUTBOUND_WEBHOOK',
+              executionId: '88888888-8888-4888-8888-888888888888',
+              method: 'POST',
+              url: 'https://93.184.216.34/hook',
+              statusCode: 200,
+              success: true,
+              duplicate: false,
+              attempt: 1,
+            },
+          ],
+        }),
+      );
+    const postSpy = vi
+      .spyOn(apiClient, 'post')
+      .mockResolvedValueOnce(
+        axiosResponse({
+          success: true,
+          data: {
+            integrationId: INTEGRATION_ID,
+            ok: true,
+            statusCode: 200,
+            latencyMs: 12,
+            errorCode: null,
+            testedAt: '2026-12-26T00:00:00Z',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(axiosResponse(integrationEnvelope({ status: 'ACTIVE' })))
+      .mockResolvedValueOnce(axiosResponse(integrationEnvelope({ status: 'DISABLED' })));
+
+    const providers = await listIntegrationProviders();
+    expect(getSpy).toHaveBeenCalledWith('/integrations/providers');
+    expect(providers[0]?.displayName).toBe('HTTP API');
+
+    const tested = await testIntegration(INTEGRATION_ID);
+    expect(postSpy).toHaveBeenCalledWith(`/integrations/${INTEGRATION_ID}/test`);
+    expect(tested.ok).toBe(true);
+
+    const activated = await activateIntegration(INTEGRATION_ID);
+    expect(postSpy).toHaveBeenCalledWith(`/integrations/${INTEGRATION_ID}/activate`);
+    expect(activated.status).toBe('ACTIVE');
+
+    const deactivated = await deactivateIntegration(INTEGRATION_ID);
+    expect(postSpy).toHaveBeenCalledWith(`/integrations/${INTEGRATION_ID}/deactivate`);
+    expect(deactivated.status).toBe('DISABLED');
+
+    const requests = await listIntegrationRequests({ page: 0, size: 20 });
+    expect(getSpy).toHaveBeenCalledWith('/integration-requests', { params: { page: 0, size: 20 } });
+    expect(requests[0]?.kind).toBe('OUTBOUND_WEBHOOK');
+    expect(JSON.stringify(requests)).not.toContain('tok-');
   });
 
   it('rejects malformed integration payloads', async () => {

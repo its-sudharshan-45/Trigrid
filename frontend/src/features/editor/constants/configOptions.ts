@@ -48,6 +48,13 @@ export const HTTP_METHOD_OPTIONS = [
   { value: 'DELETE', label: 'DELETE' },
 ] as const satisfies readonly SelectOption[];
 
+export const OUTBOUND_WEBHOOK_METHOD_OPTIONS = [
+  { value: 'POST', label: 'POST' },
+  { value: 'PUT', label: 'PUT' },
+  { value: 'PATCH', label: 'PATCH' },
+  { value: 'DELETE', label: 'DELETE' },
+] as const satisfies readonly SelectOption[];
+
 export const DATABASE_OPERATION_OPTIONS = [
   { value: 'READ', label: 'Read' },
   { value: 'UPSERT', label: 'Upsert' },

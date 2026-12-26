@@ -33,7 +33,10 @@ type NodeBase<T extends string, C> = {
 };
 
 export type WorkflowNode =
-  | NodeBase<'TRIGGER_WEBHOOK', { requireSignature?: boolean }>
+  | NodeBase<
+      'TRIGGER_WEBHOOK',
+      { requireSignature?: boolean; dedupeIdenticalBodiesSeconds?: number }
+    >
   | NodeBase<'TRIGGER_MANUAL', Record<string, never>>
   | NodeBase<'TRIGGER_SCHEDULE', { cron?: string; intervalSeconds?: number; timezone?: string }>
   | NodeBase<'TRIGGER_APP_EVENT', { eventName: string }>
@@ -43,6 +46,18 @@ export type WorkflowNode =
       'ACTION_HTTP_REQUEST',
       {
         method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+        url: string;
+        headers?: Record<string, string>;
+        query?: Record<string, string>;
+        body?: unknown;
+        integrationId?: string;
+        timeoutMs?: number;
+      }
+    >
+  | NodeBase<
+      'ACTION_OUTBOUND_WEBHOOK',
+      {
+        method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
         url: string;
         headers?: Record<string, string>;
         query?: Record<string, string>;

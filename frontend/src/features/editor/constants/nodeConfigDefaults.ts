@@ -21,6 +21,7 @@ const NODE_CONFIG_FACTORIES: NodeConfigFactoryMap = {
     body: '',
   }),
   ACTION_HTTP_REQUEST: () => ({ method: 'GET', url: '' }),
+  ACTION_OUTBOUND_WEBHOOK: () => ({ method: 'POST', url: '' }),
   ACTION_DATABASE: () => ({ operation: 'READ', collection: '', key: '' }),
   ACTION_NOTIFICATION: () => ({ title: '', message: '' }),
   ACTION_DELAY: () => ({ durationSeconds: 60 }),
@@ -57,6 +58,8 @@ export function createEditorNodeData(
     case 'ACTION_SEND_EMAIL':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
     case 'ACTION_HTTP_REQUEST':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_OUTBOUND_WEBHOOK':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
     case 'ACTION_DATABASE':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };

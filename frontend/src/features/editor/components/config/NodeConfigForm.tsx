@@ -12,6 +12,7 @@ import { ConditionConfigForm } from './ConditionConfigForm';
 import { DatabaseConfigForm } from './DatabaseConfigForm';
 import { EmailConfigForm } from './EmailConfigForm';
 import { HttpConfigForm } from './HttpConfigForm';
+import { OutboundWebhookConfigForm } from './OutboundWebhookConfigForm';
 import {
   DelayConfigForm,
   LogConfigForm,
@@ -75,6 +76,13 @@ export function NodeConfigForm({ node }: NodeConfigFormProps) {
         <HttpConfigForm
           config={data.config}
           onChange={(config) => updateNodeConfig(node.id, 'ACTION_HTTP_REQUEST', config)}
+        />
+      );
+    case 'ACTION_OUTBOUND_WEBHOOK':
+      return (
+        <OutboundWebhookConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_OUTBOUND_WEBHOOK', config)}
         />
       );
     case 'ACTION_DATABASE':

@@ -5,6 +5,7 @@ import { HTTP_METHOD_OPTIONS, optionValue } from '../../constants/configOptions'
 import type { NodeConfigFor } from '../../types/editorNode';
 import { omitField } from '../../utils/omitField';
 import { ConfigSection } from './ConfigSection';
+import { IntegrationPickerField } from './fields/IntegrationPickerField';
 import { JsonField } from './fields/JsonField';
 import { KeyValueEditor } from './fields/KeyValueEditor';
 
@@ -39,19 +40,15 @@ export function HttpConfigForm({
         hint="Supports {{...}} expressions."
       />
 
-      <TextField
-        label="Integration ID"
-        value={config.integrationId ?? ''}
-        onChange={(event) => {
-          const integrationId = event.target.value;
+      <IntegrationPickerField
+        value={config.integrationId}
+        onChange={(integrationId) =>
           onChange(
-            integrationId === ''
+            integrationId === undefined
               ? omitField(config, 'integrationId')
               : { ...config, integrationId },
-          );
-        }}
-        placeholder="Optional"
-        hint="Optional UUID of an HTTP integration."
+          )
+        }
       />
 
       <NumberField

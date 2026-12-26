@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
-import { listWorkflows } from '../api/workflowApi';
+import { listWorkflows, rotateWebhookSecret, rotateWebhookToken } from '../api/workflowApi';
 import type {
   CreatedWorkflow,
   ListWorkflowsParams,
@@ -61,6 +61,8 @@ export function WorkflowsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [createdNotice, setCreatedNotice] = useState<CreatedNotice | null>(null);
+  const [rotatedNotice, setRotatedNotice] = useState<{ label: string; value: string } | null>(null);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
 
   useEffect(() => {
     const trimmed = searchInput.trim();
@@ -114,6 +116,38 @@ export function WorkflowsPage() {
     };
   }, [page, query, statusFilter, reloadKey]);
 
+  async function handleRotateToken(item: WorkflowSummary) {
+    setRotatingId(item.id);
+    setError(null);
+    try {
+      const rotated = await rotateWebhookToken(item.id);
+      setRotatedNotice({
+        label: `New webhook URL for “${item.name}” (shown only once — the previous URL no longer works):`,
+        value: rotated.url,
+      });
+    } catch (requestError: unknown) {
+      setError(extractApiError(requestError).message);
+    } finally {
+      setRotatingId(null);
+    }
+  }
+
+  async function handleRotateSecret(item: WorkflowSummary) {
+    setRotatingId(item.id);
+    setError(null);
+    try {
+      const rotated = await rotateWebhookSecret(item.id);
+      setRotatedNotice({
+        label: `New webhook signing secret for “${item.name}” (shown only once — update your sender to sign with this secret):`,
+        value: rotated.secret,
+      });
+    } catch (requestError: unknown) {
+      setError(extractApiError(requestError).message);
+    } finally {
+      setRotatingId(null);
+    }
+  }
+
   function handleStatusChange(event: ChangeEvent<HTMLSelectElement>) {
     setStatusFilter(event.target.value as WorkflowStatus | 'ALL');
     setPage(0);
@@ -149,6 +183,24 @@ export function WorkflowsPage() {
         </div>
         <Button onClick={() => setCreateOpen(true)}>New workflow</Button>
       </header>
+
+      {rotatedNotice !== null ? (
+        <Alert tone="success">
+          <p className="font-medium">{rotatedNotice.label}</p>
+          <p className="mt-2 break-all font-mono text-sm">{rotatedNotice.value}</p>
+          <div className="mt-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(rotatedNotice.value);
+              }}
+            >
+              Copy
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
 
       {createdNotice !== null ? (
         <Alert tone="success">
@@ -259,6 +311,9 @@ export function WorkflowsPage() {
                   <th scope="col" className="px-4 py-3 font-medium">
                     Updated
                   </th>
+                  <th scope="col" className="px-4 py-3 font-medium">
+                    Webhook actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -290,6 +345,34 @@ export function WorkflowsPage() {
                     <td className="px-4 py-3 text-slate-300">v{item.latestVersion}</td>
                     <td className="px-4 py-3 text-slate-400">
                       <time dateTime={item.updatedAt}>{formatDate(item.updatedAt)}</time>
+                    </td>
+                    <td className="px-4 py-3">
+                      {item.triggerType === 'WEBHOOK' ? (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={rotatingId === item.id}
+                            onClick={() => {
+                              void handleRotateToken(item);
+                            }}
+                          >
+                            Rotate URL
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={rotatingId === item.id}
+                            onClick={() => {
+                              void handleRotateSecret(item);
+                            }}
+                          >
+                            Rotate secret
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

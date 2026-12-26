@@ -34,7 +34,26 @@ export function WebhookConfigForm({
         onChange={(event) =>
           onChange({ ...config, requireSignature: event.target.checked })
         }
-        hint="Reject requests that do not include a valid signature."
+        hint="Reject requests that do not include a valid signature. The signing secret is shown once when the workflow is activated (and can be rotated from the Workflows page)."
+      />
+      <NumberField
+        label="Deduplicate identical bodies (seconds)"
+        value={config.dedupeIdenticalBodiesSeconds}
+        onValueChange={(dedupeIdenticalBodiesSeconds) => {
+          if (dedupeIdenticalBodiesSeconds === undefined) {
+            if (config.dedupeIdenticalBodiesSeconds !== undefined) {
+              onChange(omitField(config, 'dedupeIdenticalBodiesSeconds'));
+            }
+            return;
+          }
+          onChange({ ...config, dedupeIdenticalBodiesSeconds });
+        }}
+        min={0}
+        max={300}
+        step={1}
+        integer
+        placeholder="0"
+        hint="Optional 0–300. Identical bodies without an event ID are merged within this window."
       />
     </ConfigSection>
   );

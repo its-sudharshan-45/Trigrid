@@ -94,6 +94,13 @@ function serializeNode(node: EditorNode): WorkflowNode {
         position,
         data: serializeNodeData(data),
       };
+    case 'ACTION_OUTBOUND_WEBHOOK':
+      return {
+        id: node.id,
+        type: 'ACTION_OUTBOUND_WEBHOOK',
+        position,
+        data: serializeNodeData(data),
+      };
     case 'ACTION_DATABASE':
       return {
         id: node.id,
@@ -286,6 +293,18 @@ function deserializeNode(node: WorkflowNode): EditorNode {
         position,
         data: buildEditorNodeData(
           'ACTION_HTTP_REQUEST',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_OUTBOUND_WEBHOOK':
+      return {
+        id,
+        type: 'ACTION_OUTBOUND_WEBHOOK',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_OUTBOUND_WEBHOOK',
           node.data.label,
           node.data.config,
           node.data.retry,

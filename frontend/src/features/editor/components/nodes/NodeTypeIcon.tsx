@@ -41,6 +41,13 @@ const NODE_ICONS: Record<WorkflowNodeType, ReactNode> = {
       <path d="m21 3-7 18-4-7-7-4 18-7Z" />
     </>
   ),
+  ACTION_OUTBOUND_WEBHOOK: (
+    <>
+      <path d="M15 3h6v6" />
+      <path d="M21 3 10 14" />
+      <path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
+    </>
+  ),
   ACTION_DATABASE: (
     <>
       <ellipse cx="12" cy="5" rx="8" ry="3" />
