@@ -27,6 +27,7 @@ function cloneSettings(settings: WorkflowSettings): WorkflowSettings {
   return {
     timeoutSeconds: settings.timeoutSeconds,
     retryPolicy: { ...settings.retryPolicy },
+    ...(settings.variables ? { variables: { ...settings.variables } } : {}),
   };
 }
 
@@ -121,6 +122,48 @@ function serializeNode(node: EditorNode): WorkflowNode {
         position,
         data: serializeNodeData(data),
       };
+    case 'CONTROL_PARALLEL':
+      return {
+        id: node.id,
+        type: 'CONTROL_PARALLEL',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'CONTROL_JOIN':
+      return {
+        id: node.id,
+        type: 'CONTROL_JOIN',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'CONTROL_LOOP':
+      return {
+        id: node.id,
+        type: 'CONTROL_LOOP',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'ACTION_SET_VARIABLE':
+      return {
+        id: node.id,
+        type: 'ACTION_SET_VARIABLE',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'ACTION_TRANSFORM':
+      return {
+        id: node.id,
+        type: 'ACTION_TRANSFORM',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'ACTION_SUB_WORKFLOW':
+      return {
+        id: node.id,
+        type: 'ACTION_SUB_WORKFLOW',
+        position,
+        data: serializeNodeData(data),
+      };
   }
 }
 
@@ -134,7 +177,12 @@ function serializeEdge(edge: EditorEdge): WorkflowEdge {
   if (edge.sourceHandle === undefined || edge.sourceHandle === null) {
     return base;
   }
-  if (edge.sourceHandle === 'true' || edge.sourceHandle === 'false') {
+  if (
+    edge.sourceHandle === 'true' ||
+    edge.sourceHandle === 'false' ||
+    edge.sourceHandle === 'body' ||
+    edge.sourceHandle === 'done'
+  ) {
     return { ...base, sourceHandle: edge.sourceHandle };
   }
 
@@ -286,6 +334,78 @@ function deserializeNode(node: WorkflowNode): EditorNode {
         position,
         data: buildEditorNodeData(
           'ACTION_LOG',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'CONTROL_PARALLEL':
+      return {
+        id,
+        type: 'CONTROL_PARALLEL',
+        position,
+        data: buildEditorNodeData(
+          'CONTROL_PARALLEL',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'CONTROL_JOIN':
+      return {
+        id,
+        type: 'CONTROL_JOIN',
+        position,
+        data: buildEditorNodeData(
+          'CONTROL_JOIN',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'CONTROL_LOOP':
+      return {
+        id,
+        type: 'CONTROL_LOOP',
+        position,
+        data: buildEditorNodeData(
+          'CONTROL_LOOP',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_SET_VARIABLE':
+      return {
+        id,
+        type: 'ACTION_SET_VARIABLE',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_SET_VARIABLE',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_TRANSFORM':
+      return {
+        id,
+        type: 'ACTION_TRANSFORM',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_TRANSFORM',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_SUB_WORKFLOW':
+      return {
+        id,
+        type: 'ACTION_SUB_WORKFLOW',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_SUB_WORKFLOW',
           node.data.label,
           node.data.config,
           node.data.retry,

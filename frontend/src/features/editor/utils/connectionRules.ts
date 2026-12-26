@@ -45,13 +45,26 @@ export function canConnect(
     return false;
   }
 
-  if (edges.some((edge) => edge.target === targetNode.id)) {
+  // Phase 6: CONTROL_JOIN is the merge point and accepts multiple incoming edges.
+  if (
+    targetNode.data.nodeType !== 'CONTROL_JOIN' &&
+    edges.some((edge) => edge.target === targetNode.id)
+  ) {
     return false;
   }
 
   const sourceHandle = connection.sourceHandle ?? null;
   if (sourceNode.data.nodeType === 'CONDITION') {
     return sourceHandle === 'true' || sourceHandle === 'false';
+  }
+  if (sourceNode.data.nodeType === 'CONTROL_LOOP') {
+    if (sourceHandle !== 'body' && sourceHandle !== 'done') {
+      return false;
+    }
+    // One body edge and one done edge per loop.
+    return !edges.some(
+      (edge) => edge.source === sourceNode.id && edge.sourceHandle === sourceHandle,
+    );
   }
 
   return sourceHandle === null;

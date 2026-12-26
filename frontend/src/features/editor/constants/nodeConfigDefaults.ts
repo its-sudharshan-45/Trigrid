@@ -25,6 +25,12 @@ const NODE_CONFIG_FACTORIES: NodeConfigFactoryMap = {
   ACTION_NOTIFICATION: () => ({ title: '', message: '' }),
   ACTION_DELAY: () => ({ durationSeconds: 60 }),
   ACTION_LOG: () => ({ message: '', level: 'INFO' }),
+  CONTROL_PARALLEL: () => ({ failurePolicy: 'COLLECT' }),
+  CONTROL_JOIN: () => ({}),
+  CONTROL_LOOP: () => ({ source: '{{trigger.body.items}}', maxIterations: 100 }),
+  ACTION_SET_VARIABLE: () => ({ assignments: { value: '' } }),
+  ACTION_TRANSFORM: () => ({ assignments: { value: '' } }),
+  ACTION_SUB_WORKFLOW: () => ({ workflowId: '', input: {} }),
 };
 
 export function createDefaultNodeConfig<T extends WorkflowNodeType>(
@@ -59,6 +65,18 @@ export function createEditorNodeData(
     case 'ACTION_DELAY':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
     case 'ACTION_LOG':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'CONTROL_PARALLEL':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'CONTROL_JOIN':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'CONTROL_LOOP':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_SET_VARIABLE':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_TRANSFORM':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_SUB_WORKFLOW':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
   }
 }

@@ -202,6 +202,18 @@ export function ExecutionDetailPage() {
             <dt className="text-slate-500">Recoveries</dt>
             <dd>{detail.recoveryCount ?? 0}</dd>
           </div>
+          {detail.parentExecutionId ? (
+            <div>
+              <dt className="text-slate-500">Parent execution</dt>
+              <dd>
+                <Link to={`/executions/${detail.parentExecutionId}`} className="text-cyan-300 hover:text-cyan-200">
+                  {detail.parentExecutionId.slice(0, 8)}…
+                </Link>
+                {detail.parentNodeId ? <span> via {detail.parentNodeId}</span> : null}
+                {detail.depth !== undefined ? <span> · depth {detail.depth}</span> : null}
+              </dd>
+            </div>
+          ) : null}
           {detail.retryOfExecutionId ? (
             <div>
               <dt className="text-slate-500">Retry of</dt>
@@ -263,9 +275,9 @@ export function ExecutionDetailPage() {
           <p className="text-sm text-slate-400">No steps recorded yet.</p>
         ) : (
           <div className="space-y-3">
-            {detail.steps.map((step) => (
+            {detail.steps.map((step, stepIndex) => (
               <article
-                key={step.nodeId}
+                key={`${step.nodeId}|${step.invocationKey ?? ''}|${step.branchKey ?? ''}|${stepIndex}`}
                 className="rounded-xl border border-slate-800 bg-slate-900/50 p-4"
               >
                 <header className="flex flex-wrap items-center gap-2">
@@ -274,6 +286,16 @@ export function ExecutionDetailPage() {
                   </h3>
                   <span className="text-xs text-slate-500">{step.nodeId}</span>
                   <span className="text-xs text-slate-500">{step.nodeType}</span>
+                  {step.invocationKey ? (
+                    <span className="rounded-full border border-violet-500/40 bg-violet-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-violet-300">
+                      iteration {step.invocationKey}
+                    </span>
+                  ) : null}
+                  {step.branchKey ? (
+                    <span className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-sky-300">
+                      branch {step.branchKey}
+                    </span>
+                  ) : null}
                   <span className="text-xs text-slate-500">
                     attempt {step.attempt}{step.maxAttempts ? ` / ${step.maxAttempts}` : ''}
                     {step.resumeAt ? ` · next retry ${formatDate(step.resumeAt)}` : ''}

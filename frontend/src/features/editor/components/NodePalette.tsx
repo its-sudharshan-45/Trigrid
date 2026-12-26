@@ -9,6 +9,7 @@ const SECTION_ICON_CLASSES: Record<NodePaletteSectionId, string> = {
   triggers: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
   conditions: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   actions: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  advanced: 'border-violet-500/30 bg-violet-500/10 text-violet-300',
 };
 
 export function NodePalette() {

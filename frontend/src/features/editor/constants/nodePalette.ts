@@ -1,7 +1,7 @@
 import type { WorkflowNode } from '../../../types/workflow';
 
 export type WorkflowNodeType = WorkflowNode['type'];
-export type NodePaletteSectionId = 'triggers' | 'conditions' | 'actions';
+export type NodePaletteSectionId = 'triggers' | 'conditions' | 'actions' | 'advanced';
 
 export type NodePaletteItem = {
   type: WorkflowNodeType;
@@ -65,9 +65,33 @@ const NODE_DEFINITIONS: Record<
     label: 'Log',
     description: 'Write a message to the execution log.',
   },
+  CONTROL_PARALLEL: {
+    label: 'Parallel branches',
+    description: 'Run each outgoing branch concurrently, then join.',
+  },
+  CONTROL_JOIN: {
+    label: 'Join',
+    description: 'Wait for parallel branches to finish, then continue.',
+  },
+  CONTROL_LOOP: {
+    label: 'Loop',
+    description: 'Repeat body nodes for each item in an array.',
+  },
+  ACTION_SET_VARIABLE: {
+    label: 'Set variable',
+    description: 'Store values as workflow variables for later nodes.',
+  },
+  ACTION_TRANSFORM: {
+    label: 'Transform',
+    description: 'Build a new object with template assignments and string operations.',
+  },
+  ACTION_SUB_WORKFLOW: {
+    label: 'Sub-workflow',
+    description: 'Run another active workflow you own and use its outputs.',
+  },
 };
 
-const SECTION_ORDER: NodePaletteSectionId[] = ['triggers', 'conditions', 'actions'];
+const SECTION_ORDER: NodePaletteSectionId[] = ['triggers', 'conditions', 'actions', 'advanced'];
 
 const TRIGGER_NODE_TYPES: WorkflowNodeType[] = [
   'TRIGGER_WEBHOOK',
@@ -101,6 +125,17 @@ const SECTION_DEFINITIONS: Record<
       'ACTION_NOTIFICATION',
       'ACTION_DELAY',
       'ACTION_LOG',
+    ],
+  },
+  advanced: {
+    label: 'Advanced',
+    types: [
+      'CONTROL_PARALLEL',
+      'CONTROL_JOIN',
+      'CONTROL_LOOP',
+      'ACTION_SET_VARIABLE',
+      'ACTION_TRANSFORM',
+      'ACTION_SUB_WORKFLOW',
     ],
   },
 };

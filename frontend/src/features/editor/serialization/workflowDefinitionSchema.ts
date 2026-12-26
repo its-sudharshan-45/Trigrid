@@ -53,6 +53,7 @@ export const workflowSettingsSchema = z.preprocess(
       .nullish()
       .transform((value) => value ?? DEFAULT_WORKFLOW_SETTINGS.timeoutSeconds),
     retryPolicy: workflowRetryPolicySchema,
+    variables: z.record(z.string(), z.unknown()).optional(),
   }),
 );
 
@@ -155,6 +156,53 @@ const logConfigSchema = z
   })
   .passthrough();
 
+const parallelConfigSchema = z
+  .object({
+    failurePolicy: z.enum(['COLLECT', 'FAIL_FAST']).optional(),
+  })
+  .passthrough();
+
+const joinConfigSchema = z.object({});
+
+const loopConfigSchema = z
+  .object({
+    source: z.string(),
+    maxIterations: integerSchema.optional(),
+  })
+  .passthrough();
+
+const assignmentValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+
+const setVariableConfigSchema = z
+  .object({
+    assignments: z.record(z.string(), assignmentValueSchema),
+  })
+  .passthrough();
+
+const transformConfigSchema = z
+  .object({
+    assignments: z.record(z.string(), assignmentValueSchema).optional(),
+    operations: z
+      .array(
+        z
+          .object({
+            op: z.enum(['UPPERCASE', 'LOWERCASE', 'TRIM']),
+            source: z.string(),
+            target: z.string(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+  })
+  .passthrough();
+
+const subWorkflowConfigSchema = z
+  .object({
+    workflowId: z.string(),
+    input: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+
 const positionSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -188,13 +236,19 @@ export const workflowNodeSchema = z.discriminatedUnion('type', [
   createNodeSchema('ACTION_NOTIFICATION', notificationConfigSchema),
   createNodeSchema('ACTION_DELAY', delayConfigSchema),
   createNodeSchema('ACTION_LOG', logConfigSchema),
+  createNodeSchema('CONTROL_PARALLEL', parallelConfigSchema),
+  createNodeSchema('CONTROL_JOIN', joinConfigSchema),
+  createNodeSchema('CONTROL_LOOP', loopConfigSchema),
+  createNodeSchema('ACTION_SET_VARIABLE', setVariableConfigSchema),
+  createNodeSchema('ACTION_TRANSFORM', transformConfigSchema),
+  createNodeSchema('ACTION_SUB_WORKFLOW', subWorkflowConfigSchema),
 ]);
 
 export const workflowEdgeSchema = z.object({
   id: z.string(),
   source: z.string(),
   target: z.string(),
-  sourceHandle: z.enum(['true', 'false']).optional(),
+  sourceHandle: z.enum(['true', 'false', 'body', 'done']).optional(),
 });
 
 /**
