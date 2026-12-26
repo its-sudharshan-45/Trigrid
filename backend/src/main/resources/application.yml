@@ -89,6 +89,11 @@ trigrid:
     task-poll-initial-delay-ms: ${TRIGRID_EXECUTION_TASK_POLL_INITIAL_DELAY_MS:1000}
     recovery-interval-ms: ${TRIGRID_EXECUTION_RECOVERY_INTERVAL_MS:30000}
     recovery-initial-delay-ms: ${TRIGRID_EXECUTION_RECOVERY_INITIAL_DELAY_MS:15000}
+    advanced:
+      max-loop-iterations: ${TRIGRID_EXECUTION_MAX_LOOP_ITERATIONS:100}
+      max-sub-workflow-depth: ${TRIGRID_EXECUTION_MAX_SUB_WORKFLOW_DEPTH:3}
+      max-parallel-branches: ${TRIGRID_EXECUTION_MAX_PARALLEL_BRANCHES:8}
+      parallel-worker-threads: ${TRIGRID_EXECUTION_PARALLEL_WORKER_THREADS:4}
   schedule:
     tick-interval-ms: ${TRIGRID_SCHEDULE_TICK_INTERVAL_MS:30000}
     initial-delay-ms: ${TRIGRID_SCHEDULE_INITIAL_DELAY_MS:30000}

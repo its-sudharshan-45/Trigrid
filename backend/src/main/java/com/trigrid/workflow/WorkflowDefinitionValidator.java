@@ -17,6 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.trigrid.common.port.IntegrationOwnershipPort;
+import com.trigrid.common.port.WorkflowOwnershipPort;
 import com.trigrid.common.validation.NodeSpecRegistry;
 import com.trigrid.workflow.NodeConfigValidator.IntegrationReference;
 import com.trigrid.workflow.dto.WorkflowDefinition;
@@ -59,17 +60,29 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
 
     private final ObjectMapper objectMapper;
     private final IntegrationOwnershipPort integrationOwnershipPort;
+    private final WorkflowOwnershipPort workflowOwnershipPort;
 
     @Autowired
     public WorkflowDefinitionValidator(
             ObjectMapper objectMapper,
-            ObjectProvider<IntegrationOwnershipPort> integrationOwnershipPortProvider) {
-        this(objectMapper, integrationOwnershipPortProvider.getIfAvailable());
+            ObjectProvider<IntegrationOwnershipPort> integrationOwnershipPortProvider,
+            ObjectProvider<WorkflowOwnershipPort> workflowOwnershipPortProvider) {
+        this(objectMapper,
+                integrationOwnershipPortProvider.getIfAvailable(),
+                workflowOwnershipPortProvider.getIfAvailable());
     }
 
     WorkflowDefinitionValidator(ObjectMapper objectMapper, IntegrationOwnershipPort integrationOwnershipPort) {
+        this(objectMapper, integrationOwnershipPort, null);
+    }
+
+    WorkflowDefinitionValidator(
+            ObjectMapper objectMapper,
+            IntegrationOwnershipPort integrationOwnershipPort,
+            WorkflowOwnershipPort workflowOwnershipPort) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.integrationOwnershipPort = integrationOwnershipPort;
+        this.workflowOwnershipPort = workflowOwnershipPort;
     }
 
     @Override
@@ -112,6 +125,7 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
             }
         }
         validateIntegrationOwnership(integrationReferences, ownerId, errors);
+        validateSubWorkflowOwnership(nodesById, ownerId, errors);
         return result(errors);
     }
 
@@ -309,6 +323,35 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
         if (retry != null && !retry.isNull()) {
             validateRetryPolicy(null, retry, "settings.retryPolicy", errors);
         }
+        JsonNode variables = settings.get("variables");
+        if (variables != null && !variables.isNull()) {
+            if (!variables.isObject()) {
+                errors.add(error(null, INVALID_CONFIG, "'settings.variables' must be an object"));
+            } else {
+                variables.fieldNames().forEachRemaining(name -> {
+                    if (!NodeConfigValidator.isValidVariableName(name)) {
+                        errors.add(error(null, INVALID_CONFIG,
+                                "Variable name '" + name + "' must match [A-Za-z0-9_-]{1,64}"));
+                    }
+                });
+            }
+        }
+    }
+
+    private void validateSubWorkflowOwnership(
+            Map<String, ParsedNode> nodesById, UUID ownerId, List<ValidationError> errors) {
+        for (ParsedNode node : nodesById.values()) {
+            if (!"ACTION_SUB_WORKFLOW".equals(node.type()) || !node.configValid()) {
+                continue;
+            }
+            for (UUID workflowId : NodeConfigValidator.subWorkflowReferences(node.config())) {
+                if (workflowOwnershipPort == null || ownerId == null
+                        || !workflowOwnershipPort.isOwnedBy(workflowId, ownerId)) {
+                    errors.add(error(node.id(), WorkflowValidationCodes.SUB_WORKFLOW_NOT_OWNED,
+                            "Sub-workflow is not owned by the workflow owner"));
+                }
+            }
+        }
     }
 
     private void validateNodeRetry(ParsedNode node, List<ValidationError> errors) {
@@ -428,12 +471,17 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
         }
 
         for (ParsedNode node : nodesById.values()) {
+            // Phase 6: CONTROL_JOIN is the one node type allowed multiple incoming
+            // edges (branch merge). Every other node keeps the tree rule.
             if (!NodeSpecRegistry.TRIGGER_TYPES.contains(node.type())
+                    && !"CONTROL_JOIN".equals(node.type())
                     && incoming.get(node.id()).size() > 1) {
                 errors.add(error(node.id(), MULTIPLE_INCOMING_EDGES,
                         "Node must have exactly one incoming edge"));
             }
         }
+
+        validateControlStructure(nodesById, edges, outgoing, errors);
 
         if (hasCycle(nodesById.keySet(), outgoing)) {
             errors.add(error(null, CYCLE_DETECTED, "Workflow graph must be acyclic"));
@@ -467,10 +515,74 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
                 errors.add(error(sourceNode.id(), INVALID_EDGE,
                         "Condition node edges must use sourceHandle 'true' or 'false'"));
             }
+        } else if ("CONTROL_LOOP".equals(sourceNode.type())) {
+            if (handle == null || !handle.isTextual()
+                    || (!"body".equals(handle.asText()) && !"done".equals(handle.asText()))) {
+                errors.add(error(sourceNode.id(), INVALID_EDGE,
+                        "Loop node edges must use sourceHandle 'body' or 'done'"));
+            }
         } else if (handle != null) {
             errors.add(error(sourceNode.id(), INVALID_EDGE,
-                    "Only condition node edges may specify 'sourceHandle'"));
+                    "Only condition and loop node edges may specify 'sourceHandle'"));
         }
+    }
+
+    private void validateControlStructure(
+            Map<String, ParsedNode> nodesById,
+            List<EdgeInfo> edges,
+            Map<String, List<String>> outgoing,
+            List<ValidationError> errors) {
+        for (ParsedNode node : nodesById.values()) {
+            List<EdgeInfo> own = edges.stream()
+                    .filter(e -> node.id().equals(e.source()) && nodesById.containsKey(e.target()))
+                    .toList();
+            if ("CONTROL_LOOP".equals(node.type())) {
+                long bodyCount = own.stream().filter(e -> handleIs(e, "body")).count();
+                long doneCount = own.stream().filter(e -> handleIs(e, "done")).count();
+                if (bodyCount != 1) {
+                    errors.add(error(node.id(), INVALID_EDGE,
+                            "Loop node must have exactly one 'body' edge"));
+                }
+                if (doneCount > 1) {
+                    errors.add(error(node.id(), INVALID_EDGE,
+                            "Loop node must have at most one 'done' edge"));
+                }
+                if (bodyCount == 1 && doneCount == 1) {
+                    String bodyTarget = own.stream().filter(e -> handleIs(e, "body")).findFirst().orElseThrow().target();
+                    String doneTarget = own.stream().filter(e -> handleIs(e, "done")).findFirst().orElseThrow().target();
+                    Set<String> bodyReachable = reachableFrom(bodyTarget, outgoing);
+                    Set<String> doneReachable = reachableFrom(doneTarget, outgoing);
+                    bodyReachable.retainAll(doneReachable);
+                    if (!bodyReachable.isEmpty()) {
+                        errors.add(error(node.id(), INVALID_EDGE,
+                                "Loop body and 'done' paths must not converge on the same node"));
+                    }
+                }
+            } else if ("CONTROL_PARALLEL".equals(node.type())) {
+                if (own.size() < 2) {
+                    errors.add(error(node.id(), INVALID_EDGE,
+                            "Parallel node must have at least two branch edges"));
+                }
+                if (own.size() > 8) {
+                    errors.add(error(node.id(), INVALID_CONFIG,
+                            "Parallel node must have at most 8 branch edges"));
+                }
+            } else if ("CONTROL_JOIN".equals(node.type())) {
+                if (incomingCount(edges, node.id()) == 0) {
+                    errors.add(error(node.id(), INVALID_EDGE,
+                            "Join node must have at least one incoming edge"));
+                }
+            }
+        }
+    }
+
+    private static long incomingCount(List<EdgeInfo> edges, String nodeId) {
+        return edges.stream().filter(e -> nodeId.equals(e.target())).count();
+    }
+
+    private static boolean handleIs(EdgeInfo edge, String handle) {
+        return edge.sourceHandle() != null && edge.sourceHandle().isTextual()
+                && handle.equals(edge.sourceHandle().asText());
     }
 
     private boolean hasCycle(Set<String> nodeIds, Map<String, List<String>> outgoing) {

@@ -56,6 +56,12 @@ final class NodeConfigValidator {
             case "ACTION_NOTIFICATION" -> validateNotification(nodeId, config, errors);
             case "ACTION_DELAY" -> validateDelay(nodeId, config, errors);
             case "ACTION_LOG" -> validateLog(nodeId, config, errors);
+            case "CONTROL_PARALLEL" -> validateParallel(nodeId, config, errors);
+            case "CONTROL_JOIN" -> validateJoin(nodeId, config, errors);
+            case "CONTROL_LOOP" -> validateLoop(nodeId, config, errors);
+            case "ACTION_SET_VARIABLE" -> validateSetVariable(nodeId, config, errors);
+            case "ACTION_TRANSFORM" -> validateTransform(nodeId, config, errors);
+            case "ACTION_SUB_WORKFLOW" -> validateSubWorkflow(nodeId, config, errors);
             default -> { /* Unknown types are reported by the main validator. */ }
         }
         return references;
@@ -241,6 +247,114 @@ final class NodeConfigValidator {
                 errors.add(error(nodeId, INVALID_CONFIG, "'level' must be one of " + sorted(LOG_LEVELS)));
             }
         }
+    }
+
+    private static final Set<String> JOIN_FAILURE_POLICIES = Set.of("COLLECT", "FAIL_FAST");
+    private static final Set<String> TRANSFORM_OPS = Set.of("UPPERCASE", "LOWERCASE", "TRIM");
+    private static final Pattern VARIABLE_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
+    private static void validateParallel(String nodeId, JsonNode config, List<ValidationError> errors) {
+        JsonNode policy = field(config, "failurePolicy");
+        if (!isAbsent(policy) && (!policy.isTextual() || !JOIN_FAILURE_POLICIES.contains(policy.asText()))) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'failurePolicy' must be COLLECT or FAIL_FAST"));
+        }
+    }
+
+    private static void validateJoin(String nodeId, JsonNode config, List<ValidationError> errors) {
+        // No required configuration; failure policy lives on CONTROL_PARALLEL.
+    }
+
+    private static void validateLoop(String nodeId, JsonNode config, List<ValidationError> errors) {
+        requireText(nodeId, config, "source", "source", errors);
+        JsonNode max = field(config, "maxIterations");
+        if (!isAbsent(max)) {
+            Long value = integralValue(max);
+            if (value == null || value < 1 || value > 1000) {
+                errors.add(error(nodeId, INVALID_CONFIG, "'maxIterations' must be an integer between 1 and 1000"));
+            }
+        }
+    }
+
+    private static void validateSetVariable(String nodeId, JsonNode config, List<ValidationError> errors) {
+        JsonNode assignments = field(config, "assignments");
+        if (isAbsent(assignments)) {
+            errors.add(error(nodeId, MISSING_FIELD, "'assignments' is required"));
+            return;
+        }
+        if (!assignments.isObject() || assignments.isEmpty()) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'assignments' must be a non-empty object"));
+            return;
+        }
+        assignments.fieldNames().forEachRemaining(name -> {
+            if (!VARIABLE_NAME.matcher(name).matches()) {
+                errors.add(error(nodeId, INVALID_CONFIG,
+                        "Variable name '" + name + "' must match [A-Za-z0-9_-]{1,64}"));
+            }
+        });
+    }
+
+    private static void validateTransform(String nodeId, JsonNode config, List<ValidationError> errors) {
+        JsonNode assignments = field(config, "assignments");
+        JsonNode operations = field(config, "operations");
+        if (isAbsent(assignments) && isAbsent(operations)) {
+            errors.add(error(nodeId, MISSING_FIELD, "'assignments' or 'operations' is required"));
+            return;
+        }
+        if (!isAbsent(assignments) && !assignments.isObject()) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'assignments' must be an object"));
+        }
+        if (!isAbsent(operations)) {
+            if (!operations.isArray() || operations.isEmpty()) {
+                errors.add(error(nodeId, INVALID_CONFIG, "'operations' must be a non-empty array"));
+                return;
+            }
+            for (int i = 0; i < operations.size(); i++) {
+                JsonNode op = operations.get(i);
+                String path = "operations[" + i + "]";
+                if (op == null || !op.isObject()) {
+                    errors.add(error(nodeId, INVALID_CONFIG, "'" + path + "' must be an object"));
+                    continue;
+                }
+                requireEnum(nodeId, op, "op", path + ".op", TRANSFORM_OPS, errors);
+                requireText(nodeId, op, "source", path + ".source", errors);
+                String target = requireText(nodeId, op, "target", path + ".target", errors);
+                if (target != null && !VARIABLE_NAME.matcher(target).matches()) {
+                    errors.add(error(nodeId, INVALID_CONFIG,
+                            "'" + path + ".target' must match [A-Za-z0-9_-]{1,64}"));
+                }
+            }
+        }
+    }
+
+    private static void validateSubWorkflow(String nodeId, JsonNode config, List<ValidationError> errors) {
+        String workflowId = requireText(nodeId, config, "workflowId", "workflowId", errors);
+        if (workflowId != null && !UUID_PATTERN.matcher(workflowId).matches()) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'workflowId' must be a valid UUID"));
+        }
+        JsonNode input = field(config, "input");
+        if (!isAbsent(input) && !input.isObject()) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'input' must be an object"));
+        }
+    }
+
+    /** Collects sub-workflow references for ownership checks by the caller. */
+    static List<UUID> subWorkflowReferences(JsonNode config) {
+        if (config == null) {
+            return List.of();
+        }
+        JsonNode workflowId = config.get("workflowId");
+        if (workflowId == null || !workflowId.isTextual()) {
+            return List.of();
+        }
+        String text = workflowId.asText();
+        if (!UUID_PATTERN.matcher(text).matches()) {
+            return List.of();
+        }
+        return List.of(UUID.fromString(text));
+    }
+
+    static boolean isValidVariableName(String name) {
+        return name != null && VARIABLE_NAME.matcher(name).matches();
     }
 
     private static void validateIntegrationId(

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  */
 final class ExpressionValidator {
 
-    private static final Set<String> ROOTS = Set.of("trigger", "nodes", "execution", "now");
+    private static final Set<String> ROOTS = Set.of("trigger", "nodes", "execution", "now", "variables", "loop");
     private static final Pattern PATH_PATTERN = Pattern.compile(
             "[A-Za-z0-9_-]+(?:\\[\\d+\\])*(?:\\.[A-Za-z0-9_-]+(?:\\[\\d+\\])*)*");
     private static final Pattern INDEX_SUFFIX = Pattern.compile("(?:\\[\\d+\\])+$");
