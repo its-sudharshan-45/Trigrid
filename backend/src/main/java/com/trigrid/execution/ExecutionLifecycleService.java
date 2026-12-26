@@ -68,6 +68,19 @@ public class ExecutionLifecycleService {
             ExecutionTriggerType triggerType,
             JsonNode triggerPayload,
             String idempotencyKey) {
+        return create(workflowId, workflowVersionId, triggerType, triggerPayload, idempotencyKey, null, null, 0);
+    }
+
+    /** Phase 6: create with parent linkage for sub-workflow executions. */
+    public ExecutionCreation create(
+            UUID workflowId,
+            UUID workflowVersionId,
+            ExecutionTriggerType triggerType,
+            JsonNode triggerPayload,
+            String idempotencyKey,
+            UUID parentExecutionId,
+            String parentNodeId,
+            int depth) {
         Objects.requireNonNull(workflowId, "workflowId");
         Objects.requireNonNull(workflowVersionId, "workflowVersionId");
         Objects.requireNonNull(triggerType, "triggerType");
@@ -79,6 +92,9 @@ public class ExecutionLifecycleService {
             return requiresNew.execute(status -> {
                 Execution execution = new Execution(
                         workflowId, workflowVersionId, triggerType, storedPayload, normalizedKey);
+                if (parentExecutionId != null || depth > 0) {
+                    execution.setParent(parentExecutionId, parentNodeId, depth);
+                }
                 Execution saved = executionRepository.saveAndFlush(execution);
                 logService.log(
                         saved.getId(),
@@ -127,9 +143,11 @@ public class ExecutionLifecycleService {
     }
 
     /**
-     * Atomically claims an execution for this worker under a row lock.
-     * PENDING/RETRYING(due)/expired-lease RUNNING may be claimed; a RUNNING
-     * execution with a valid lease owned by another worker is not returned.
+     * Atomically claims an execution under a row lock with a unique per-claim
+     * token. PENDING/RETRYING(due)/expired-lease RUNNING may be claimed; a
+     * RUNNING execution with an unexpired lease is never returned — including
+     * to duplicate wakeups in the same JVM (direct enqueue + poller dispatch),
+     * which previously both ran the engine and failed on the @Version check.
      */
     @Transactional
     public Optional<Execution> claimForRun(UUID executionId) {
@@ -139,13 +157,14 @@ public class ExecutionLifecycleService {
         }
         Instant now = clock.instant();
         Instant lease = now.plusSeconds(properties.leaseSeconds());
+        String claimToken = WORKER_ID + ":" + UUID.randomUUID();
         String triggeredBy;
         int attemptNo;
         switch (execution.getStatus()) {
             case PENDING -> {
                 attemptNo = Math.max(1, execution.getCurrentAttempt());
                 triggeredBy = execution.getTriggerType() == ExecutionTriggerType.RETRY ? "MANUAL_RETRY" : "INITIAL";
-                execution.markRunning(WORKER_ID, now, lease, attemptNo);
+                execution.markRunning(claimToken, now, lease, attemptNo);
             }
             case RETRYING -> {
                 if (execution.getNextRetryAt() != null && execution.getNextRetryAt().isAfter(now)) {
@@ -158,20 +177,18 @@ public class ExecutionLifecycleService {
                 }
                 attemptNo = execution.getCurrentAttempt() + 1;
                 triggeredBy = "RETRY";
-                execution.markRunning(WORKER_ID, now, lease, attemptNo);
+                execution.markRunning(claimToken, now, lease, attemptNo);
             }
             case RUNNING -> {
                 boolean expired = execution.getLeaseExpiresAt() == null || !execution.getLeaseExpiresAt().isAfter(now);
-                if (!expired && !WORKER_ID.equals(execution.getLockedBy())) {
+                if (!expired) {
+                    // Owned by a live claim (this JVM's duplicate wakeup or another instance).
                     return Optional.empty();
-                }
-                if (!expired && WORKER_ID.equals(execution.getLockedBy())) {
-                    return Optional.of(execution);
                 }
                 attemptNo = Math.max(1, execution.getCurrentAttempt());
                 triggeredBy = "RECOVERY";
                 log.warn("Reclaiming expired-lease execution executionId={} previousWorker={}", executionId, execution.getLockedBy());
-                execution.markRunning(WORKER_ID, now, lease, attemptNo);
+                execution.markRunning(claimToken, now, lease, attemptNo);
             }
             default -> {
                 return Optional.empty();
@@ -186,8 +203,11 @@ public class ExecutionLifecycleService {
 
     @Transactional
     public void renewLease(UUID executionId) {
+        // Callers in parallel branches must not invoke this concurrently (the
+        // @Version check would race); the engine only renews from its main thread.
         executionRepository.findById(executionId).ifPresent(e -> {
-            if (e.getStatus() == ExecutionStatus.RUNNING && WORKER_ID.equals(e.getLockedBy())) {
+            if (e.getStatus() == ExecutionStatus.RUNNING && e.getLockedBy() != null
+                    && e.getLockedBy().startsWith(WORKER_ID)) {
                 e.renewLease(clock.instant().plusSeconds(properties.leaseSeconds()));
                 executionRepository.save(e);
             }

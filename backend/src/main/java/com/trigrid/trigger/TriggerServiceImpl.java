@@ -71,6 +71,8 @@ public class TriggerServiceImpl implements TriggerService {
             case WEBHOOK, SCHEDULE, APP_EVENT -> fireActive(request, triggerType, payload);
             case RETRY -> throw new ValidationException(List.of(
                     new FieldViolation("triggerType", "RETRY triggers cannot be fired directly")));
+            case SUB_WORKFLOW -> throw new ValidationException(List.of(
+                    new FieldViolation("triggerType", "SUB_WORKFLOW triggers cannot be fired directly")));
         };
     }
 

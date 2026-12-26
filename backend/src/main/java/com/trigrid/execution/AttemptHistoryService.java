@@ -57,9 +57,19 @@ public class AttemptHistoryService {
     public void finishStepAttempt(
             UUID executionId, String nodeId, int attemptNo, StepStatus status,
             String code, String message, FailureKind kind, boolean uncertain) {
+        finishStepAttempt(executionId, null, nodeId, attemptNo, status, code, message, kind, uncertain);
+    }
+
+    /** Phase 6: finish the attempt row of a specific step (loop iterations share nodeId). */
+    @Transactional
+    public void finishStepAttempt(
+            UUID executionId, UUID stepId, String nodeId, int attemptNo, StepStatus status,
+            String code, String message, FailureKind kind, boolean uncertain) {
         List<StepAttempt> all = stepAttempts.findByExecutionIdAndNodeIdOrderByAttemptNoAsc(executionId, nodeId);
         all.stream()
-                .filter(a -> a.getAttemptNo() == attemptNo && a.getStatus() == StepStatus.RUNNING)
+                .filter(a -> a.getStatus() == StepStatus.RUNNING
+                        && a.getAttemptNo() == attemptNo
+                        && (stepId == null || stepId.equals(a.getStepId())))
                 .findFirst()
                 .ifPresent(a -> {
                     a.markFinished(status, code, message, kind, uncertain, clock.instant());

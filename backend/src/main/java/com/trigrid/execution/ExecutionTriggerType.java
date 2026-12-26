@@ -6,5 +6,7 @@ public enum ExecutionTriggerType {
     MANUAL,
     SCHEDULE,
     APP_EVENT,
-    RETRY
+    RETRY,
+    /** Phase 6: execution started by an ACTION_SUB_WORKFLOW node in a parent execution. */
+    SUB_WORKFLOW
 }

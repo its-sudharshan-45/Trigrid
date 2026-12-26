@@ -63,15 +63,38 @@ public class ExecutionStepService {
             JsonNode input,
             int maxAttempts,
             String operationKey) {
+        return startStep(executionId, nodeId, nodeType, nodeName, sequenceNo, input, maxAttempts, operationKey, "", null);
+    }
+
+    /** Phase 6: step for one loop iteration / invocation of a node. */
+    @Transactional
+    public ExecutionStep startStep(
+            UUID executionId,
+            String nodeId,
+            String nodeType,
+            String nodeName,
+            int sequenceNo,
+            JsonNode input,
+            int maxAttempts,
+            String operationKey,
+            String invocationKey,
+            String branchKey) {
+        String inv = invocationKey == null ? "" : invocationKey;
         ExecutionStep step = stepRepository
-                .findByExecutionIdAndNodeId(executionId, nodeId)
+                .findByExecutionIdAndNodeIdAndInvocationKey(executionId, nodeId, inv)
                 .orElseGet(() -> new ExecutionStep(executionId, nodeId, nodeType, nodeName, sequenceNo));
         if (step.getStatus() != null && step.getStatus().isTerminal()) {
             return step;
         }
         JsonNode storedInput = payloadProcessor.prepareNode(input);
         step.setMaxAttempts(maxAttempts);
-        if (operationKey != null) step.setOperationKey(operationKey);
+        step.setInvocationKey(inv);
+        if (branchKey != null) step.setBranchKey(branchKey);
+        String effectiveKey = operationKey;
+        if (effectiveKey != null && !inv.isEmpty() && !effectiveKey.contains("#" + inv)) {
+            effectiveKey = effectiveKey + "#" + inv;
+        }
+        if (effectiveKey != null) step.setOperationKey(effectiveKey);
         step.markRunning(storedInput, clock.instant());
         ExecutionStep saved = stepRepository.saveAndFlush(step);
         if (attemptHistory != null) {
@@ -91,7 +114,7 @@ public class ExecutionStepService {
         step.markRetrying(code, safe, kind, resumeAt, now);
         ExecutionStep saved = stepRepository.saveAndFlush(step);
         if (attemptHistory != null) {
-            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getId(), saved.getNodeId(), saved.getAttempt(),
                     StepStatus.RETRYING, code, safe, kind, false);
         }
         return saved;
@@ -107,7 +130,7 @@ public class ExecutionStepService {
         step.markFailed(code, safe, kind, clock.instant());
         ExecutionStep saved = stepRepository.saveAndFlush(step);
         if (attemptHistory != null) {
-            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getId(), saved.getNodeId(), saved.getAttempt(),
                     StepStatus.FAILED, code, safe, kind, false);
         }
         return saved;
@@ -133,7 +156,7 @@ public class ExecutionStepService {
         step.markSucceeded(storedOutput, clock.instant());
         ExecutionStep saved = stepRepository.saveAndFlush(step);
         if (attemptHistory != null) {
-            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getNodeId(), saved.getAttempt(),
+            attemptHistory.finishStepAttempt(saved.getExecutionId(), saved.getId(), saved.getNodeId(), saved.getAttempt(),
                     StepStatus.SUCCESS, null, null, null, false);
         }
         return saved;
@@ -157,7 +180,23 @@ public class ExecutionStepService {
             String nodeName,
             int sequenceNo,
             JsonNode input) {
-        Optional<ExecutionStep> existing = stepRepository.findByExecutionIdAndNodeId(executionId, nodeId);
+        return skipStep(executionId, nodeId, nodeType, nodeName, sequenceNo, input, "", null);
+    }
+
+    /** Phase 6: skip one invocation of a node (loop iterations skip independently). */
+    @Transactional
+    public ExecutionStep skipStep(
+            UUID executionId,
+            String nodeId,
+            String nodeType,
+            String nodeName,
+            int sequenceNo,
+            JsonNode input,
+            String invocationKey,
+            String branchKey) {
+        String inv = invocationKey == null ? "" : invocationKey;
+        Optional<ExecutionStep> existing =
+                stepRepository.findByExecutionIdAndNodeIdAndInvocationKey(executionId, nodeId, inv);
         Instant now = clock.instant();
         if (existing.isPresent()) {
             ExecutionStep step = existing.get();
@@ -168,6 +207,8 @@ public class ExecutionStepService {
             return step;
         }
         ExecutionStep step = new ExecutionStep(executionId, nodeId, nodeType, nodeName, sequenceNo);
+        step.setInvocationKey(inv);
+        if (branchKey != null) step.setBranchKey(branchKey);
         step.markSkipped(payloadProcessor.prepareNode(input), now);
         return stepRepository.saveAndFlush(step);
     }

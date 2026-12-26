@@ -32,7 +32,10 @@ public record ExecutionDetailResponse(
         Instant cancelRequestedAt,
         int recoveryCount,
         Instant leaseExpiresAt,
-        String lockedBy) {
+        String lockedBy,
+        UUID parentExecutionId,
+        String parentNodeId,
+        int depth) {
 
     public ExecutionDetailResponse(
             UUID id, UUID workflowId, String workflowName, Integer workflowVersion,
@@ -42,6 +45,6 @@ public record ExecutionDetailResponse(
             List<ExecutionStepResponse> steps) {
         this(id, workflowId, workflowName, workflowVersion, status, triggerType, triggerPayload,
                 failedNodeId, errorCode, errorMessage, retryOfExecutionId, startedAt, finishedAt,
-                durationMs, createdAt, steps, 1, 1, null, null, null, 0, null, null);
+                durationMs, createdAt, steps, 1, 1, null, null, null, 0, null, null, null, null, 0);
     }
 }

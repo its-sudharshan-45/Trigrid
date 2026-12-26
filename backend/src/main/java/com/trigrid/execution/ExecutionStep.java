@@ -90,6 +90,14 @@ public class ExecutionStep {
     @Column(name = "outcome_uncertain", nullable = false)
     private boolean outcomeUncertain;
 
+    /** Phase 6: distinguishes loop iterations / nested invocations of the same node. Empty for ordinary steps. */
+    @Column(name = "invocation_key", length = 120, nullable = false)
+    private String invocationKey = "";
+
+    /** Phase 6: parallel branch identity (e.g. "parallel_1:branch-0"), null outside parallel branches. */
+    @Column(name = "branch_key", length = 120)
+    private String branchKey;
+
     protected ExecutionStep() {
         // Required by JPA.
     }
@@ -147,6 +155,8 @@ public class ExecutionStep {
 
     void setMaxAttempts(int max) { this.maxAttempts = Math.max(1, max); }
     void setOperationKey(String k) { this.operationKey = k; }
+    void setInvocationKey(String k) { this.invocationKey = k == null ? "" : k; }
+    void setBranchKey(String k) { this.branchKey = k; }
 
     void markSucceeded(JsonNode storedOutput, Instant now) {
         this.status = StepStatus.SUCCESS;
@@ -252,4 +262,6 @@ public class ExecutionStep {
     public FailureKind getFailureKind() { return failureKind; }
     public String getOperationKey() { return operationKey; }
     public boolean isOutcomeUncertain() { return outcomeUncertain; }
+    public String getInvocationKey() { return invocationKey == null ? "" : invocationKey; }
+    public String getBranchKey() { return branchKey; }
 }
