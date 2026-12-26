@@ -109,7 +109,11 @@ class WorkflowActivationApiIT extends IntegrationTestBase {
         assertThat(triggerRow.get("type")).isEqualTo("WEBHOOK");
         assertThat(triggerRow.get("enabled")).isEqualTo(true);
         assertThat(triggerRow.get("webhook_token_hash")).isEqualTo(hash);
-        assertThat(triggerRow.get("webhook_secret_enc")).isNull();
+        // Phase 7: requireSignature activation provisions an encrypted HMAC secret.
+        assertThat(triggerRow.get("webhook_secret_enc")).isNotNull();
+        String issuedSecret = objectMapper.readTree(activateBody).path("data").path("webhookSecret").asText(null);
+        assertThat(issuedSecret).isNotBlank();
+        assertThat(activateBody).doesNotContain((String) triggerRow.get("webhook_secret_enc"));
         assertThat(triggerRow.get("cron_expression")).isNull();
         assertThat(triggerRow.get("event_name")).isNull();
         assertThat(triggerRow.get("next_fire_at")).isNull();
@@ -127,6 +131,7 @@ class WorkflowActivationApiIT extends IntegrationTestBase {
                 .andReturn();
         String getBody = getResult.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(getBody).doesNotContain(webhookToken).doesNotContain(hash);
+        assertThat(getBody).doesNotContain(issuedSecret);
 
         MvcResult listResult = mockMvc.perform(get("/api/workflows").header(AUTH, auth))
                 .andExpect(status().isOk())

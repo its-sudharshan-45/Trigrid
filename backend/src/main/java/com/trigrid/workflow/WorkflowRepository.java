@@ -29,6 +29,8 @@ public interface WorkflowRepository
     Page<Workflow> findByOwnerIdAndStatusAndDeletedAtIsNull(
             UUID ownerId, WorkflowStatus status, Pageable pageable);
 
+    List<Workflow> findAllByOwnerIdAndStatusAndDeletedAtIsNull(UUID ownerId, WorkflowStatus status);
+
     boolean existsByOwnerIdAndNameIgnoreCaseAndDeletedAtIsNull(UUID ownerId, String name);
 
     boolean existsByOwnerIdAndNameIgnoreCaseAndIdNotAndDeletedAtIsNull(

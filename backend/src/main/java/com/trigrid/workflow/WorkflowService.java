@@ -5,11 +5,14 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.WebhookSecretPort;
 import com.trigrid.workflow.WorkflowValidator.ValidationError;
 import com.trigrid.workflow.WorkflowValidator.ValidationResult;
 import com.trigrid.workflow.dto.ActivateWorkflowRequest;
 import com.trigrid.workflow.dto.CreateWorkflowRequest;
 import com.trigrid.workflow.dto.RestoreWorkflowVersionRequest;
+import com.trigrid.workflow.dto.RotateWebhookSecretResponse;
+import com.trigrid.workflow.dto.RotateWebhookTokenResponse;
 import com.trigrid.workflow.dto.UpdateWorkflowRequest;
 import com.trigrid.workflow.dto.WorkflowCreatedResponse;
 import com.trigrid.workflow.dto.WorkflowDefinition;
@@ -37,6 +40,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +74,8 @@ public class WorkflowService {
     private final WorkflowDefinitionJsonMapper definitionJsonMapper;
     private final WorkflowTriggerManager workflowTriggerManager;
     private final Clock clock;
+    private final WebhookSecretPort webhookSecretPort;
+    private final WebhookTokenService webhookTokenService;
 
     public WorkflowService(
             WorkflowRepository workflowRepository,
@@ -78,12 +84,28 @@ public class WorkflowService {
             WorkflowDefinitionJsonMapper definitionJsonMapper,
             WorkflowTriggerManager workflowTriggerManager,
             Clock clock) {
+        this(workflowRepository, workflowVersionRepository, workflowValidator, definitionJsonMapper,
+                workflowTriggerManager, clock, null, null);
+    }
+
+    @Autowired
+    public WorkflowService(
+            WorkflowRepository workflowRepository,
+            WorkflowVersionRepository workflowVersionRepository,
+            WorkflowValidator workflowValidator,
+            WorkflowDefinitionJsonMapper definitionJsonMapper,
+            WorkflowTriggerManager workflowTriggerManager,
+            Clock clock,
+            WebhookSecretPort webhookSecretPort,
+            WebhookTokenService webhookTokenService) {
         this.workflowRepository = workflowRepository;
         this.workflowVersionRepository = workflowVersionRepository;
         this.workflowValidator = workflowValidator;
         this.definitionJsonMapper = definitionJsonMapper;
         this.workflowTriggerManager = workflowTriggerManager;
         this.clock = clock;
+        this.webhookSecretPort = webhookSecretPort;
+        this.webhookTokenService = webhookTokenService;
     }
 
     @Transactional
@@ -273,6 +295,7 @@ public class WorkflowService {
 
         workflow.activate(version);
         workflowTriggerManager.activate(workflow, version.getDefinition(), clock.instant());
+        String issuedSecret = provisionWebhookSecretIfRequired(workflow, ownerId);
         workflowRepository.saveAndFlush(workflow);
         log.info(
                 "Workflow activated workflowId={} version={} ownerId={}",
@@ -280,7 +303,66 @@ public class WorkflowService {
                 version.getVersionNumber(),
                 ownerId);
         return new WorkflowStatusResponse(
-                workflow.getId(), workflow.getStatus(), version.getVersionNumber());
+                workflow.getId(), workflow.getStatus(), version.getVersionNumber(), issuedSecret);
+    }
+
+    /**
+     * Phase 7: when the activated definition requires webhook signatures and
+     * no secret is stored yet, provision one (shown once in the response).
+     */
+    private String provisionWebhookSecretIfRequired(Workflow workflow, UUID ownerId) {
+        if (webhookSecretPort == null) {
+            return null;
+        }
+        WorkflowTrigger trigger = webhookTrigger(workflow);
+        if (trigger == null || trigger.getWebhookSecretEnc() != null) {
+            return null;
+        }
+        JsonNode config = trigger.getConfig();
+        JsonNode requireSignature = config == null ? null : config.get("requireSignature");
+        if (requireSignature == null || !requireSignature.isBoolean() || !requireSignature.booleanValue()) {
+            return null;
+        }
+        WebhookSecretPort.GeneratedSecret generated =
+                webhookSecretPort.provision(workflow.getId(), ownerId);
+        trigger.updateWebhookCredentials(trigger.getWebhookTokenHash(), generated.encrypted());
+        return generated.plaintext();
+    }
+
+    @Transactional
+    public RotateWebhookTokenResponse rotateWebhookToken(UUID ownerId, UUID workflowId) {
+        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        WorkflowTrigger trigger = webhookTrigger(workflow);
+        if (trigger == null || webhookTokenService == null) {
+            throw new TrigridException(ErrorCode.WEBHOOK_NOT_FOUND);
+        }
+        WebhookTokenService.GeneratedToken generated = webhookTokenService.generate();
+        trigger.updateWebhookCredentials(generated.tokenHash(), trigger.getWebhookSecretEnc());
+        workflowRepository.saveAndFlush(workflow);
+        log.info("Webhook token rotated workflowId={} ownerId={}", workflowId, ownerId);
+        return new RotateWebhookTokenResponse(webhookTokenService.webhookUrl(generated.token()), true);
+    }
+
+    @Transactional
+    public RotateWebhookSecretResponse rotateWebhookSecret(UUID ownerId, UUID workflowId) {
+        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        WorkflowTrigger trigger = webhookTrigger(workflow);
+        if (trigger == null || trigger.getWebhookTokenHash() == null || webhookSecretPort == null) {
+            throw new TrigridException(ErrorCode.WEBHOOK_NOT_FOUND);
+        }
+        WebhookSecretPort.GeneratedSecret generated =
+                webhookSecretPort.provision(workflow.getId(), ownerId);
+        trigger.updateWebhookCredentials(trigger.getWebhookTokenHash(), generated.encrypted());
+        workflowRepository.saveAndFlush(workflow);
+        log.info("Webhook secret rotated workflowId={} ownerId={}", workflowId, ownerId);
+        return new RotateWebhookSecretResponse(generated.plaintext(), true);
+    }
+
+    private static WorkflowTrigger webhookTrigger(Workflow workflow) {
+        return workflow.getTriggers().stream()
+                .filter(t -> t.getType() == WorkflowTriggerType.WEBHOOK)
+                .findFirst()
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)

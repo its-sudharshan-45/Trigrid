@@ -6,6 +6,8 @@ import com.trigrid.config.OpenApiConfig;
 import com.trigrid.workflow.dto.ActivateWorkflowRequest;
 import com.trigrid.workflow.dto.CreateWorkflowRequest;
 import com.trigrid.workflow.dto.RestoreWorkflowVersionRequest;
+import com.trigrid.workflow.dto.RotateWebhookSecretResponse;
+import com.trigrid.workflow.dto.RotateWebhookTokenResponse;
 import com.trigrid.workflow.dto.UpdateWorkflowRequest;
 import com.trigrid.workflow.dto.WorkflowCreatedResponse;
 import com.trigrid.workflow.dto.WorkflowResponse;
@@ -115,6 +117,18 @@ public class WorkflowController {
             @PathVariable UUID id,
             @Valid @RequestBody(required = false) ActivateWorkflowRequest request) {
         return ApiResponse.ok(workflowService.activate(currentUser.id(), id, request));
+    }
+
+    @PostMapping("/{id}/webhook-token/rotate")
+    public ApiResponse<RotateWebhookTokenResponse> rotateWebhookToken(
+            @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        return ApiResponse.ok(workflowService.rotateWebhookToken(currentUser.id(), id));
+    }
+
+    @PostMapping("/{id}/webhook-secret/rotate")
+    public ApiResponse<RotateWebhookSecretResponse> rotateWebhookSecret(
+            @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        return ApiResponse.ok(workflowService.rotateWebhookSecret(currentUser.id(), id));
     }
 
     @PostMapping("/{id}/deactivate")
