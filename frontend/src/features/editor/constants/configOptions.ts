@@ -61,6 +61,17 @@ export const LOG_LEVEL_OPTIONS = [
   { value: 'ERROR', label: 'Error' },
 ] as const satisfies readonly SelectOption[];
 
+export const FAILURE_POLICY_OPTIONS = [
+  { value: 'COLLECT', label: 'Collect all branches, then fail if any failed (COLLECT)' },
+  { value: 'FAIL_FAST', label: 'Cancel remaining branches on first failure (FAIL_FAST)' },
+] as const satisfies readonly SelectOption[];
+
+export const TRANSFORM_OP_OPTIONS = [
+  { value: 'UPPERCASE', label: 'Uppercase' },
+  { value: 'LOWERCASE', label: 'Lowercase' },
+  { value: 'TRIM', label: 'Trim whitespace' },
+] as const satisfies readonly SelectOption[];
+
 export function optionValue<T extends string>(
   options: readonly { value: T; label: string }[],
   value: string,

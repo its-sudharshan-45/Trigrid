@@ -644,6 +644,9 @@ export interface components {
             /** Format: int32 */
             timeoutSeconds?: number;
             retryPolicy?: components["schemas"]["WorkflowRetryPolicy"];
+            variables?: {
+                [key: string]: components["schemas"]["JsonNode"];
+            };
         };
         WorkflowVersionResponse: {
             /** Format: int32 */
@@ -731,7 +734,7 @@ export interface components {
             /** @enum {string} */
             status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
             /** @enum {string} */
-            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY" | "SUB_WORKFLOW";
             failedNodeId?: string;
             errorCode?: string;
             /** Format: date-time */
@@ -752,6 +755,11 @@ export interface components {
             failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
             /** Format: uuid */
             retryOfExecutionId?: string;
+            /** Format: uuid */
+            parentExecutionId?: string;
+            parentNodeId?: string;
+            /** Format: int32 */
+            depth?: number;
         };
         RegisterRequest: {
             email: string;
@@ -894,7 +902,7 @@ export interface components {
             /** @enum {string} */
             status?: "PENDING" | "RUNNING" | "RETRYING" | "SUCCESS" | "FAILED" | "CANCELLED";
             /** @enum {string} */
-            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY";
+            triggerType?: "WEBHOOK" | "MANUAL" | "SCHEDULE" | "APP_EVENT" | "RETRY" | "SUB_WORKFLOW";
             triggerPayload?: components["schemas"]["JsonNode"];
             failedNodeId?: string;
             errorCode?: string;
@@ -925,6 +933,11 @@ export interface components {
             /** Format: date-time */
             leaseExpiresAt?: string;
             lockedBy?: string;
+            /** Format: uuid */
+            parentExecutionId?: string;
+            parentNodeId?: string;
+            /** Format: int32 */
+            depth?: number;
         };
         ExecutionStepResponse: {
             nodeId?: string;
@@ -952,6 +965,8 @@ export interface components {
             failureKind?: "RETRYABLE" | "NON_RETRYABLE" | "TIMEOUT" | "CANCELLED" | "UNKNOWN";
             operationKey?: string;
             outcomeUncertain?: boolean;
+            invocationKey?: string;
+            branchKey?: string;
         };
         ApiResponseListStepAttemptResponse: {
             success?: boolean;

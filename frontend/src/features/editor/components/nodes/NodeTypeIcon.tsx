@@ -67,6 +67,56 @@ const NODE_ICONS: Record<WorkflowNodeType, ReactNode> = {
       <path d="M14 3v5h5M9 13h6M9 17h6" />
     </>
   ),
+  CONTROL_PARALLEL: (
+    <>
+      <path d="M4 5v6c0 3 2 5 5 5h6" />
+      <path d="M4 19v-4c0-2 1-4 3-4" />
+      <path d="m12 12 7-3" />
+      <path d="m12 9 3 6" />
+      <circle cx="4" cy="5" r="1.6" />
+      <circle cx="19" cy="9" r="1.6" />
+      <circle cx="15" cy="15" r="1.6" />
+    </>
+  ),
+  CONTROL_JOIN: (
+    <>
+      <path d="M19 5v4c0 3-2 5-5 5H8" />
+      <path d="M19 19v-4c0-2-1-4-3-4" />
+      <path d="M8 12v3" />
+      <circle cx="19" cy="5" r="1.6" />
+      <circle cx="19" cy="19" r="1.6" />
+      <circle cx="5" cy="12" r="1.6" />
+    </>
+  ),
+  CONTROL_LOOP: (
+    <>
+      <path d="m17 2 3 3-3 3" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h13" />
+      <path d="m7 22-3-3 3-3" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H4" />
+    </>
+  ),
+  ACTION_SET_VARIABLE: (
+    <>
+      <path d="M4 7V5h16v2" />
+      <path d="M12 5v14" />
+      <path d="m9 16 3 3 3-3" />
+    </>
+  ),
+  ACTION_TRANSFORM: (
+    <>
+      <path d="M7 4 3 8l4 4" />
+      <path d="M3 8h13" />
+      <path d="m17 12 4 4-4 4" />
+      <path d="M21 16H8" />
+    </>
+  ),
+  ACTION_SUB_WORKFLOW: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <rect x="8" y="8" width="8" height="8" rx="1.5" />
+    </>
+  ),
 };
 
 type NodeTypeIconProps = {

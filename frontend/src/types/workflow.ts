@@ -62,13 +62,25 @@ export type WorkflowNode =
     >
   | NodeBase<'ACTION_NOTIFICATION', { title: string; message: string }>
   | NodeBase<'ACTION_DELAY', { durationSeconds: number }>
-  | NodeBase<'ACTION_LOG', { message: string; level?: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' }>;
+  | NodeBase<'ACTION_LOG', { message: string; level?: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' }>
+  | NodeBase<'CONTROL_PARALLEL', { failurePolicy?: 'COLLECT' | 'FAIL_FAST' }>
+  | NodeBase<'CONTROL_JOIN', Record<string, never>>
+  | NodeBase<'CONTROL_LOOP', { source: string; maxIterations?: number }>
+  | NodeBase<'ACTION_SET_VARIABLE', { assignments: Record<string, string | number | boolean> }>
+  | NodeBase<
+      'ACTION_TRANSFORM',
+      {
+        assignments?: Record<string, string | number | boolean>;
+        operations?: Array<{ op: 'UPPERCASE' | 'LOWERCASE' | 'TRIM'; source: string; target: string }>;
+      }
+    >
+  | NodeBase<'ACTION_SUB_WORKFLOW', { workflowId: string; input?: Record<string, unknown> }>;
 
 export type WorkflowEdge = {
   id: string;
   source: string;
   target: string;
-  sourceHandle?: 'true' | 'false';
+  sourceHandle?: 'true' | 'false' | 'body' | 'done';
 };
 
 export type WorkflowDefinition = {
@@ -76,6 +88,7 @@ export type WorkflowDefinition = {
   settings: {
     timeoutSeconds: number;
     retryPolicy: RetryPolicy;
+    variables?: Record<string, unknown>;
   };
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];

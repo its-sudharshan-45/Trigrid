@@ -43,6 +43,7 @@ export type EditorState = {
   onEdgesChange: (changes: EdgeChange<EditorEdge>[]) => void;
   onConnect: (connection: Connection) => void;
   selectNode: (nodeId: string | null) => void;
+  setWorkflowVariables: (variables: Record<string, unknown> | undefined) => void;
   setGraph: (nodes: EditorNode[], edges: EditorEdge[], settings?: WorkflowSettings) => void;
   resetGraph: () => void;
   markClean: () => void;
@@ -54,6 +55,7 @@ function cloneSettings(settings: WorkflowSettings): WorkflowSettings {
   return {
     timeoutSeconds: settings.timeoutSeconds,
     retryPolicy: { ...settings.retryPolicy },
+    ...(settings.variables ? { variables: { ...settings.variables } } : {}),
   };
 }
 
@@ -323,6 +325,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           return { ...node, selected: isSelected };
         }),
       };
+    });
+  },
+
+  setWorkflowVariables: (variables) => {
+    set((state) => {
+      const settings = { ...state.settings };
+      if (variables && Object.keys(variables).length > 0) {
+        settings.variables = variables;
+      } else {
+        delete settings.variables;
+      }
+      return { settings, isDirty: true };
     });
   },
 

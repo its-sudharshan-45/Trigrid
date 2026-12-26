@@ -108,6 +108,17 @@ public class Execution {
     @Column(name = "idempotency_expires_at")
     private Instant idempotencyExpiresAt;
 
+    /** Phase 6: parent execution when this run was started by ACTION_SUB_WORKFLOW. */
+    @Column(name = "parent_execution_id")
+    private UUID parentExecutionId;
+
+    @Column(name = "parent_node_id", length = 64)
+    private String parentNodeId;
+
+    /** Phase 6: nesting depth (0 = top-level). Capped by AdvancedWorkflowProperties. */
+    @Column(name = "depth", nullable = false)
+    private int depth = 0;
+
     @Version
     @Column(name = "row_version", nullable = false)
     private long rowVersion;
@@ -206,6 +217,12 @@ public class Execution {
 
     void setRetryOfExecutionId(UUID retryOf) {
         this.retryOfExecutionId = retryOf;
+    }
+
+    void setParent(UUID parentExecutionId, String parentNodeId, int depth) {
+        this.parentExecutionId = parentExecutionId;
+        this.parentNodeId = parentNodeId;
+        this.depth = Math.max(0, depth);
     }
 
     void setMaxAttempts(int max) { this.maxAttempts = Math.max(1, max); }
@@ -322,6 +339,9 @@ public class Execution {
     public int getRecoveryCount() { return recoveryCount; }
     public Instant getLastRecoveryAt() { return lastRecoveryAt; }
     public Instant getIdempotencyExpiresAt() { return idempotencyExpiresAt; }
+    public UUID getParentExecutionId() { return parentExecutionId; }
+    public String getParentNodeId() { return parentNodeId; }
+    public int getDepth() { return depth; }
 
     public static JsonNode emptyPayload() {
         return JsonNodeFactory.instance.objectNode();

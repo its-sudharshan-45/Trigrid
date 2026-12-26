@@ -13,6 +13,9 @@ public interface ExecutionStepRepository extends JpaRepository<ExecutionStep, UU
 
     Optional<ExecutionStep> findByExecutionIdAndNodeId(UUID executionId, String nodeId);
 
+    Optional<ExecutionStep> findByExecutionIdAndNodeIdAndInvocationKey(
+            UUID executionId, String nodeId, String invocationKey);
+
     List<ExecutionStep> findByExecutionIdAndStatus(UUID executionId, StepStatus status);
 
     List<ExecutionStep> findByExecutionIdAndStatusIn(UUID executionId, Collection<StepStatus> statuses);

@@ -34,7 +34,7 @@ public class PathExpressionResolver implements ExpressionResolver {
     public static final String EXPRESSION_UNRESOLVED = "EXPRESSION_UNRESOLVED";
     public static final String EXPRESSION_INVALID = "EXPRESSION_INVALID";
 
-    private static final Set<String> ALLOWED_ROOTS = Set.of("trigger", "nodes", "execution", "now");
+    private static final Set<String> ALLOWED_ROOTS = Set.of("trigger", "nodes", "execution", "now", "variables", "loop");
     private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Pattern INDEX_GROUP = Pattern.compile("\\[(\\d+)\\]");
 

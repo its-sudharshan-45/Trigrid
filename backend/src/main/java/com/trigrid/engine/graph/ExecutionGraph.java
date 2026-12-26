@@ -24,16 +24,18 @@ public final class ExecutionGraph {
 
     private final Map<String, GraphNode> nodesById;
     private final Map<String, List<GraphEdge>> outgoing;
+    private final Map<String, List<GraphEdge>> incoming;
     private final String triggerNodeId;
     private final Integer timeoutSeconds;
     private final com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy;
+    private final java.util.Map<String, com.fasterxml.jackson.databind.JsonNode> variables;
 
     private ExecutionGraph(
             Map<String, GraphNode> nodesById,
             Map<String, List<GraphEdge>> outgoing,
             String triggerNodeId,
             Integer timeoutSeconds) {
-        this(nodesById, outgoing, triggerNodeId, timeoutSeconds, null);
+        this(nodesById, outgoing, triggerNodeId, timeoutSeconds, null, null);
     }
 
     private ExecutionGraph(
@@ -42,15 +44,37 @@ public final class ExecutionGraph {
             String triggerNodeId,
             Integer timeoutSeconds,
             com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy) {
+        this(nodesById, outgoing, triggerNodeId, timeoutSeconds, retryPolicy, null);
+    }
+
+    private ExecutionGraph(
+            Map<String, GraphNode> nodesById,
+            Map<String, List<GraphEdge>> outgoing,
+            String triggerNodeId,
+            Integer timeoutSeconds,
+            com.trigrid.workflow.dto.WorkflowRetryPolicy retryPolicy,
+            java.util.Map<String, com.fasterxml.jackson.databind.JsonNode> variables) {
         this.retryPolicy = retryPolicy;
         this.nodesById = Collections.unmodifiableMap(nodesById);
         Map<String, List<GraphEdge>> immutableOutgoing = new LinkedHashMap<>();
+        Map<String, List<GraphEdge>> incomingEdges = new LinkedHashMap<>();
+        for (String nodeId : nodesById.keySet()) {
+            incomingEdges.put(nodeId, new ArrayList<>());
+        }
         for (Map.Entry<String, List<GraphEdge>> entry : outgoing.entrySet()) {
             immutableOutgoing.put(entry.getKey(), List.copyOf(entry.getValue()));
+            for (GraphEdge edge : entry.getValue()) {
+                incomingEdges.computeIfAbsent(edge.target(), k -> new ArrayList<>())
+                        .add(new GraphEdge(entry.getKey(), edge.sourceHandle()));
+            }
         }
+        Map<String, List<GraphEdge>> immutableIncoming = new LinkedHashMap<>();
+        incomingEdges.forEach((k, v) -> immutableIncoming.put(k, List.copyOf(v)));
         this.outgoing = Collections.unmodifiableMap(immutableOutgoing);
+        this.incoming = Collections.unmodifiableMap(immutableIncoming);
         this.triggerNodeId = triggerNodeId;
         this.timeoutSeconds = timeoutSeconds;
+        this.variables = variables == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(variables));
     }
 
     public static ExecutionGraph from(WorkflowDefinition definition) {
@@ -109,7 +133,8 @@ public final class ExecutionGraph {
         WorkflowSettings settings = definition.settings();
         Integer timeoutSeconds = settings == null ? null : settings.timeoutSeconds();
         var rp = settings == null ? null : settings.retryPolicy();
-        return new ExecutionGraph(nodes, outgoing, triggerId, timeoutSeconds, rp);
+        var vars = settings == null ? null : settings.variables();
+        return new ExecutionGraph(nodes, outgoing, triggerId, timeoutSeconds, rp, vars);
     }
 
     public String triggerNodeId() {
@@ -142,6 +167,24 @@ public final class ExecutionGraph {
             throw new InvalidGraphException("Unknown workflow node: " + nodeId);
         }
         return edges;
+    }
+
+    /** Incoming edges as (source-as-target, sourceHandle); empty for the trigger. */
+    public List<GraphEdge> incoming(String nodeId) {
+        List<GraphEdge> edges = incoming.get(nodeId);
+        if (edges == null) {
+            throw new InvalidGraphException("Unknown workflow node: " + nodeId);
+        }
+        return edges;
+    }
+
+    public List<GraphNode> nodes() {
+        return List.copyOf(nodesById.values());
+    }
+
+    /** Workflow-level variables from settings (may be empty for pre-Phase-6 definitions). */
+    public java.util.Map<String, com.fasterxml.jackson.databind.JsonNode> variables() {
+        return variables;
     }
 
     public List<GraphEdge> outgoingForBranch(String nodeId, String branch) {

@@ -16,6 +16,7 @@ export const executionTriggerTypeSchema = z.enum([
   'SCHEDULE',
   'APP_EVENT',
   'RETRY',
+  'SUB_WORKFLOW',
 ]);
 
 const paginationSchema = z.object({
@@ -46,6 +47,9 @@ const executionSummarySchema = z.object({
   nextRetryAt: z.string().optional(),
   failureKind: failureKindSchema.optional(),
   retryOfExecutionId: z.string().uuid().optional(),
+  parentExecutionId: z.string().uuid().optional(),
+  parentNodeId: z.string().optional(),
+  depth: z.number().int().nonnegative().optional(),
 });
 
 const executionStepSchema = z.object({
@@ -66,6 +70,8 @@ const executionStepSchema = z.object({
   failureKind: failureKindSchema.optional(),
   operationKey: z.string().optional(),
   outcomeUncertain: z.boolean().optional(),
+  invocationKey: z.string().optional(),
+  branchKey: z.string().optional(),
 });
 
 const executionDetailSchema = executionSummarySchema.extend({

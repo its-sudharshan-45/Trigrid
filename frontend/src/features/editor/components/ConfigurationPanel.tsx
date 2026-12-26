@@ -1,3 +1,4 @@
+import { Button } from '../../../components/ui/Button';
 import { TextField } from '../../../components/ui/TextField';
 import { useEditorStore } from '../../../stores/editorStore';
 import { findPaletteItem } from '../constants/nodePalette';
@@ -21,6 +22,70 @@ function getNodeCategory(type: WorkflowNodeType): NodeCategory {
     return 'condition';
   }
   return 'action';
+}
+
+function WorkflowVariablesEditor() {
+  const variables = useEditorStore((state) => state.settings.variables);
+  const setWorkflowVariables = useEditorStore((state) => state.setWorkflowVariables);
+  const entries = Object.entries(variables ?? {});
+
+  function update(index: number, name: string, value: string) {
+    const next: Record<string, unknown> = {};
+    entries.forEach(([key, current], i) => {
+      next[i === index ? name : key] = i === index ? value : current;
+    });
+    setWorkflowVariables(next);
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+        Workflow variables
+      </p>
+      <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        Seeded at execution start; nodes read them as {`{{variables.name}}`}. Values support{' '}
+        {`{{...}}`} expressions against the trigger payload.
+      </p>
+      <div className="mt-3 space-y-2">
+        {entries.map(([name, value], index) => (
+          <div key={index} className="flex gap-2">
+            <TextField
+              label={`Name ${index + 1}`}
+              value={name}
+              onChange={(event) => update(index, event.target.value, String(value))}
+            />
+            <TextField
+              label="Value"
+              value={typeof value === 'string' ? value : JSON.stringify(value)}
+              onChange={(event) => update(index, name, event.target.value)}
+              placeholder="{{trigger.body.email}}"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={`Remove variable ${index + 1}`}
+              onClick={() =>
+                setWorkflowVariables(
+                  Object.fromEntries(entries.filter((_, i) => i !== index)),
+                )
+              }
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            setWorkflowVariables({ ...(variables ?? {}), [`variable${entries.length + 1}`]: '' })
+          }
+        >
+          Add variable
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 export function ConfigurationPanel() {
@@ -47,11 +112,14 @@ export function ConfigurationPanel() {
       </div>
 
       {selectedNode === null ? (
-        <div className="mt-4 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-4">
-          <p className="text-sm font-medium text-slate-200">Select a node to configure it.</p>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-            Choose a node on the canvas to edit its label and settings.
-          </p>
+        <div className="mt-4 space-y-4">
+          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-4">
+            <p className="text-sm font-medium text-slate-200">Select a node to configure it.</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+              Choose a node on the canvas to edit its label and settings.
+            </p>
+          </div>
+          <WorkflowVariablesEditor />
         </div>
       ) : (
         <div className="mt-4 space-y-4">

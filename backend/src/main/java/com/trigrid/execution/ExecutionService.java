@@ -163,7 +163,10 @@ public class ExecutionService {
                 execution.getCancelRequestedAt(),
                 execution.getRecoveryCount(),
                 execution.getLeaseExpiresAt(),
-                execution.getLockedBy());
+                execution.getLockedBy(),
+                execution.getParentExecutionId(),
+                execution.getParentNodeId(),
+                execution.getDepth());
     }
 
     @Transactional(readOnly = true)
@@ -246,7 +249,10 @@ public class ExecutionService {
                             execution.getMaxAttempts(),
                             execution.getNextRetryAt(),
                             execution.getFailureKind(),
-                            execution.getRetryOfExecutionId());
+                            execution.getRetryOfExecutionId(),
+                            execution.getParentExecutionId(),
+                            execution.getParentNodeId(),
+                            execution.getDepth());
                 })
                 .toList();
     }
@@ -269,7 +275,9 @@ public class ExecutionService {
                 step.getResumeAt(),
                 step.getFailureKind(),
                 step.getOperationKey(),
-                step.isOutcomeUncertain());
+                step.isOutcomeUncertain(),
+                step.getInvocationKey(),
+                step.getBranchKey());
     }
 
     private static String resolveStepNodeId(ExecutionLog log, Map<UUID, String> stepNodeIds) {

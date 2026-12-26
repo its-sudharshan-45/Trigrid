@@ -16,13 +16,22 @@ public final class NodeSpecRegistry {
 
     public static final Set<String> CONDITION_TYPES = Set.of("CONDITION");
 
+    /** Phase 6: engine-special control nodes (parallel fan-out, join, loop container). */
+    public static final Set<String> CONTROL_TYPES = Set.of(
+            "CONTROL_PARALLEL",
+            "CONTROL_JOIN",
+            "CONTROL_LOOP");
+
     public static final Set<String> ACTION_TYPES = Set.of(
             "ACTION_SEND_EMAIL",
             "ACTION_HTTP_REQUEST",
             "ACTION_DATABASE",
             "ACTION_NOTIFICATION",
             "ACTION_DELAY",
-            "ACTION_LOG");
+            "ACTION_LOG",
+            "ACTION_SET_VARIABLE",
+            "ACTION_TRANSFORM",
+            "ACTION_SUB_WORKFLOW");
 
     public static final Set<String> SUPPORTED_APP_EVENTS = Set.of("USER_REGISTERED");
 
@@ -31,6 +40,7 @@ public final class NodeSpecRegistry {
     public static boolean isSupportedType(String type) {
         return TRIGGER_TYPES.contains(type)
                 || CONDITION_TYPES.contains(type)
+                || CONTROL_TYPES.contains(type)
                 || ACTION_TYPES.contains(type);
     }
 }

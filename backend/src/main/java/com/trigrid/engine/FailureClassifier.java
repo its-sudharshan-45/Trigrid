@@ -31,7 +31,9 @@ public class FailureClassifier {
         return switch (c) {
             case "EXECUTION_TIMEOUT", "ACTION_TIMEOUT", "HTTP_TIMEOUT" -> FailureKind.TIMEOUT;
             case "INVALID_NODE_CONFIG", "ACTION_NOT_SUPPORTED", "WORKFLOW_INVALID",
-                 "EXPRESSION_ERROR", "VALIDATION_ERROR" -> FailureKind.NON_RETRYABLE;
+                 "EXPRESSION_ERROR", "VALIDATION_ERROR",
+                 "LOOP_LIMIT_EXCEEDED", "INVALID_LOOP_SOURCE", "SUB_WORKFLOW_DEPTH_EXCEEDED",
+                 "SUB_WORKFLOW_NOT_FOUND", "SUB_WORKFLOW_NOT_ACTIVE", "SUB_WORKFLOW_CANCELLED" -> FailureKind.NON_RETRYABLE;
             default -> FailureKind.UNKNOWN;
         };
     }

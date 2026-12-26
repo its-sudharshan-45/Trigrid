@@ -77,7 +77,8 @@ public class ExecutionController {
         return ApiResponse.ok(new ExecutionSummaryResponse(e.getId(), e.getWorkflowId(), null, null,
                 e.getStatus(), e.getTriggerType(), e.getFailedNodeId(), e.getErrorCode(), e.getStartedAt(),
                 e.getFinishedAt(), e.getDurationMs(), e.getCreatedAt(), e.getCurrentAttempt(),
-                e.getMaxAttempts(), e.getNextRetryAt(), e.getFailureKind(), e.getRetryOfExecutionId()));
+                e.getMaxAttempts(), e.getNextRetryAt(), e.getFailureKind(), e.getRetryOfExecutionId(),
+                e.getParentExecutionId(), e.getParentNodeId(), e.getDepth()));
     }
 
     @PostMapping("/api/executions/{id}/retry")

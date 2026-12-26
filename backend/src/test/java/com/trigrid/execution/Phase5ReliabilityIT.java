@@ -35,6 +35,7 @@ class Phase5ReliabilityIT extends IntegrationTestBase {
     @Autowired private JwtService jwtService;
     @Autowired private ExecutionTaskPoller taskPoller;
     @Autowired private ExecutionRecoveryService recoveryService;
+    @Autowired private ExecutionLifecycleService lifecycleService;
 
     @BeforeEach
     void cleanDatabase() {
@@ -203,6 +204,35 @@ class Phase5ReliabilityIT extends IntegrationTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT outcome_uncertain FROM trigrid.execution_steps WHERE execution_id = ?", Boolean.class, unsafeId))
                 .isTrue();
+    }
+
+    @Test
+    void claim_secondClaimWhileLeasedReturnsEmpty_expiredLeaseReclaims() throws Exception {
+        UUID owner = insertUser("owner@example.com");
+        String auth = bearer(owner);
+        UUID workflowId = createWorkflow(auth, "Claimable", logDefinition());
+        UUID versionId = jdbcTemplate.queryForObject(
+                "SELECT id FROM trigrid.workflow_versions WHERE workflow_id = ? ORDER BY version_number DESC LIMIT 1",
+                UUID.class, workflowId);
+        UUID execId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO trigrid.executions (id, workflow_id, workflow_version_id, trigger_type, status) "
+                        + "VALUES (?, ?, ?, 'MANUAL', 'PENDING')",
+                execId, workflowId, versionId);
+
+        var first = lifecycleService.claimForRun(execId);
+        assertThat(first).isPresent();
+        assertThat(first.get().getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+        assertThat(first.get().getLockedBy()).isNotBlank();
+
+        // Duplicate wakeup in the same JVM (direct enqueue + poller) must not re-claim.
+        assertThat(lifecycleService.claimForRun(execId)).isEmpty();
+
+        // Expired lease can be reclaimed.
+        jdbcTemplate.update("UPDATE trigrid.executions SET lease_expires_at = now() - interval '1 second' WHERE id = ?", execId);
+        var reclaimed = lifecycleService.claimForRun(execId);
+        assertThat(reclaimed).isPresent();
+        assertThat(reclaimed.get().getLockedBy()).isNotEqualTo(first.get().getLockedBy());
     }
 
     private UUID insertRunningWithStep(UUID workflowId, UUID versionId, String nodeType) {

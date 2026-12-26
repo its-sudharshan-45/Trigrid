@@ -71,7 +71,8 @@ public class ReliabilityService {
                 .map(e -> new ExecutionSummaryResponse(e.getId(), e.getWorkflowId(), null, null, e.getStatus(),
                         e.getTriggerType(), e.getFailedNodeId(), e.getErrorCode(), e.getStartedAt(),
                         e.getFinishedAt(), e.getDurationMs(), e.getCreatedAt(), e.getCurrentAttempt(),
-                        e.getMaxAttempts(), e.getNextRetryAt(), e.getFailureKind(), e.getRetryOfExecutionId()))
+                        e.getMaxAttempts(), e.getNextRetryAt(), e.getFailureKind(), e.getRetryOfExecutionId(),
+                        e.getParentExecutionId(), e.getParentNodeId(), e.getDepth()))
                 .toList();
         return new ExecutionPage<>(items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }

@@ -1,5 +1,13 @@
 import { useEditorStore } from '../../../../stores/editorStore';
 import type { EditorNode } from '../../types/editorNode';
+import {
+  JoinConfigForm,
+  LoopConfigForm,
+  ParallelConfigForm,
+  SetVariableConfigForm,
+  SubWorkflowConfigForm,
+  TransformConfigForm,
+} from './AdvancedConfigForms';
 import { ConditionConfigForm } from './ConditionConfigForm';
 import { DatabaseConfigForm } from './DatabaseConfigForm';
 import { EmailConfigForm } from './EmailConfigForm';
@@ -95,6 +103,43 @@ export function NodeConfigForm({ node }: NodeConfigFormProps) {
         <LogConfigForm
           config={data.config}
           onChange={(config) => updateNodeConfig(node.id, 'ACTION_LOG', config)}
+        />
+      );
+    case 'CONTROL_PARALLEL':
+      return (
+        <ParallelConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'CONTROL_PARALLEL', config)}
+        />
+      );
+    case 'CONTROL_JOIN':
+      return <JoinConfigForm />;
+    case 'CONTROL_LOOP':
+      return (
+        <LoopConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'CONTROL_LOOP', config)}
+        />
+      );
+    case 'ACTION_SET_VARIABLE':
+      return (
+        <SetVariableConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_SET_VARIABLE', config)}
+        />
+      );
+    case 'ACTION_TRANSFORM':
+      return (
+        <TransformConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_TRANSFORM', config)}
+        />
+      );
+    case 'ACTION_SUB_WORKFLOW':
+      return (
+        <SubWorkflowConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_SUB_WORKFLOW', config)}
         />
       );
   }

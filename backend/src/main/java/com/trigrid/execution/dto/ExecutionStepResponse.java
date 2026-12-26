@@ -22,13 +22,15 @@ public record ExecutionStepResponse(
         Instant resumeAt,
         FailureKind failureKind,
         String operationKey,
-        boolean outcomeUncertain) {
+        boolean outcomeUncertain,
+        String invocationKey,
+        String branchKey) {
 
     public ExecutionStepResponse(
             String nodeId, String nodeType, String nodeName, StepStatus status, int attempt,
             JsonNode input, JsonNode output, String errorCode, String errorMessage,
             Long durationMs, Instant startedAt, Instant finishedAt) {
         this(nodeId, nodeType, nodeName, status, attempt, input, output, errorCode, errorMessage,
-                durationMs, startedAt, finishedAt, 1, null, null, null, false);
+                durationMs, startedAt, finishedAt, 1, null, null, null, false, "", null);
     }
 }

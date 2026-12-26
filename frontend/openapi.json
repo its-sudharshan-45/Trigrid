@@ -1702,6 +1702,12 @@
           },
           "retryPolicy" : {
             "$ref" : "#/components/schemas/WorkflowRetryPolicy"
+          },
+          "variables" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/JsonNode"
+            }
           }
         }
       },
@@ -1914,7 +1920,7 @@
           },
           "triggerType" : {
             "type" : "string",
-            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY" ]
+            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY", "SUB_WORKFLOW" ]
           },
           "failedNodeId" : {
             "type" : "string"
@@ -1957,6 +1963,17 @@
           "retryOfExecutionId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "parentExecutionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "parentNodeId" : {
+            "type" : "string"
+          },
+          "depth" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -2340,7 +2357,7 @@
           },
           "triggerType" : {
             "type" : "string",
-            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY" ]
+            "enum" : [ "WEBHOOK", "MANUAL", "SCHEDULE", "APP_EVENT", "RETRY", "SUB_WORKFLOW" ]
           },
           "triggerPayload" : {
             "$ref" : "#/components/schemas/JsonNode"
@@ -2410,6 +2427,17 @@
           },
           "lockedBy" : {
             "type" : "string"
+          },
+          "parentExecutionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "parentNodeId" : {
+            "type" : "string"
+          },
+          "depth" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -2474,6 +2502,12 @@
           },
           "outcomeUncertain" : {
             "type" : "boolean"
+          },
+          "invocationKey" : {
+            "type" : "string"
+          },
+          "branchKey" : {
+            "type" : "string"
           }
         }
       },
