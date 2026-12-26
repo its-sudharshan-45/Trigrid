@@ -56,6 +56,11 @@ public class Execution {
     @Column(name = "trigger_payload", columnDefinition = "jsonb", updatable = false)
     private JsonNode triggerPayload;
 
+    /** Phase 7: webhook envelope (method/query/allow-listed headers); null for other triggers. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "trigger_metadata", columnDefinition = "jsonb", updatable = false)
+    private JsonNode triggerMetadata;
+
     @Column(name = "retry_of_execution_id")
     private UUID retryOfExecutionId;
 
@@ -215,6 +220,10 @@ public class Execution {
         if (this.cancelRequestedAt == null) this.cancelRequestedAt = now;
     }
 
+    void setTriggerMetadata(JsonNode metadata) {
+        this.triggerMetadata = metadata == null ? null : metadata.deepCopy();
+    }
+
     void setRetryOfExecutionId(UUID retryOf) {
         this.retryOfExecutionId = retryOf;
     }
@@ -281,6 +290,10 @@ public class Execution {
 
     public JsonNode getTriggerPayload() {
         return triggerPayload == null ? null : triggerPayload.deepCopy();
+    }
+
+    public JsonNode getTriggerMetadata() {
+        return triggerMetadata == null ? null : triggerMetadata.deepCopy();
     }
 
     public UUID getRetryOfExecutionId() {

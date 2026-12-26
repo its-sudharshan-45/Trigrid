@@ -25,7 +25,7 @@ public class ExecutionRecoveryService {
 
     /** Node types safe to replay after a crash (idempotent or provider-keyed). */
     public static final Set<String> SAFE_REPLAY_TYPES = Set.of(
-            "CONDITION", "ACTION_LOG", "ACTION_DATABASE", "ACTION_HTTP_REQUEST",
+            "CONDITION", "ACTION_LOG", "ACTION_DATABASE", "ACTION_HTTP_REQUEST", "ACTION_OUTBOUND_WEBHOOK",
             // Phase 6: pure/no-external-effect types are safe to replay. ACTION_SUB_WORKFLOW
             // is deliberately excluded (child side effects are unknown mid-crash).
             "ACTION_SET_VARIABLE", "ACTION_TRANSFORM", "CONTROL_PARALLEL", "CONTROL_JOIN", "CONTROL_LOOP");

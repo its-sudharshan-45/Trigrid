@@ -14,15 +14,22 @@ import com.trigrid.action.http.HttpRequestData;
 import com.trigrid.action.http.HttpResponseData;
 import com.trigrid.action.http.HttpTransport;
 import com.trigrid.integration.ActionIntegration;
+import com.trigrid.integration.IntegrationAuthenticator;
+import com.trigrid.integration.IntegrationRequestRecord;
+import com.trigrid.integration.IntegrationRequestRecorder;
 import com.trigrid.integration.IntegrationService;
 import com.trigrid.integration.IntegrationStatus;
 import com.trigrid.integration.IntegrationType;
+import com.trigrid.integration.auth.ApiKeyAuthenticator;
+import com.trigrid.integration.auth.BearerTokenAuthenticator;
+import com.trigrid.integration.auth.NoneAuthenticator;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -30,6 +37,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -83,14 +91,33 @@ public class HttpRequestHandler implements ActionHandler {
     private final IntegrationService integrationService;
     private final HttpTransport httpTransport;
     private final ObjectMapper objectMapper;
+    private final Map<String, IntegrationAuthenticator> authenticators;
+    private final IntegrationRequestRecorder recorder;
 
     public HttpRequestHandler(
             IntegrationService integrationService,
             HttpTransport httpTransport,
             ObjectMapper objectMapper) {
+        this(integrationService, httpTransport, objectMapper,
+                List.of(new BearerTokenAuthenticator(), new ApiKeyAuthenticator(), new NoneAuthenticator()), null);
+    }
+
+    @Autowired
+    public HttpRequestHandler(
+            IntegrationService integrationService,
+            HttpTransport httpTransport,
+            ObjectMapper objectMapper,
+            List<IntegrationAuthenticator> authenticators,
+            IntegrationRequestRecorder recorder) {
         this.integrationService = Objects.requireNonNull(integrationService, "integrationService");
         this.httpTransport = Objects.requireNonNull(httpTransport, "httpTransport");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+        Map<String, IntegrationAuthenticator> byType = new java.util.HashMap<>();
+        if (authenticators != null) {
+            authenticators.forEach(a -> byType.put(a.authType(), a));
+        }
+        this.authenticators = Map.copyOf(byType);
+        this.recorder = recorder;
     }
 
     @Override
@@ -127,6 +154,20 @@ public class HttpRequestHandler implements ActionHandler {
 
     @Override
     public ActionResult execute(ActionContext ctx) {
+        long startedNanos = System.nanoTime();
+        RecordState state = new RecordState();
+        try {
+            return executeInternal(ctx, state, startedNanos);
+        } catch (RetryableActionException ex) {
+            recordPreTransportFailure(ctx, state, startedNanos, ex.errorCode(), ex.getMessage());
+            throw ex;
+        } catch (NonRetryableActionException ex) {
+            recordPreTransportFailure(ctx, state, startedNanos, ex.errorCode(), ex.getMessage());
+            throw ex;
+        }
+    }
+
+    private ActionResult executeInternal(ActionContext ctx, RecordState state, long startedNanos) {
         JsonNode config = ctx.resolvedConfig();
         if (config == null || !config.isObject()) {
             throw invalidConfig("HTTP action configuration is missing.");
@@ -186,13 +227,94 @@ public class HttpRequestHandler implements ActionHandler {
                         ctx.nodeId(),
                         ex.getMessage());
             }
+            recordRequest(state, ctx, integrationId, method, url, null, false,
+                    ex.errorCode(), ex.getMessage(), null, headers, startedNanos);
             throw ex;
         } catch (RetryableActionException ex) {
+            recordRequest(state, ctx, integrationId, method, url, null, false,
+                    ex.errorCode(), ex.getMessage(), null, headers, startedNanos);
             throw ex;
         } catch (RuntimeException ex) {
+            recordRequest(state, ctx, integrationId, method, url, null, false,
+                    HTTP_UNAVAILABLE, "HTTP request failed.", null, headers, startedNanos);
             throw new RetryableActionException(HTTP_UNAVAILABLE, "HTTP request failed.");
         }
-        return toResult(response);
+        try {
+            ActionResult result = toResult(response);
+            recordRequest(state, ctx, integrationId, method, url, response.status(), true,
+                    null, null, null, headers, startedNanos);
+            return result;
+        } catch (RetryableActionException ex) {
+            recordRequest(state, ctx, integrationId, method, url, response.status(), false,
+                    ex.errorCode(), ex.getMessage(), snippet(response), headers, startedNanos);
+            throw ex;
+        } catch (NonRetryableActionException ex) {
+            recordRequest(state, ctx, integrationId, method, url, response.status(), false,
+                    ex.errorCode(), ex.getMessage(), snippet(response), headers, startedNanos);
+            throw ex;
+        }
+    }
+
+    private void recordPreTransportFailure(
+            ActionContext ctx, RecordState state, long startedNanos, String errorCode, String message) {
+        if (state.done || recorder == null || ctx == null || ctx.ownerId() == null) {
+            return;
+        }
+        JsonNode config = ctx.resolvedConfig();
+        String method = config != null && config.get("method") != null && config.get("method").isTextual()
+                ? config.get("method").asText() : null;
+        String url = config != null && config.get("url") != null && config.get("url").isTextual()
+                ? config.get("url").asText() : null;
+        UUID integrationId = config == null ? null : parseIntegrationId(config.get("integrationId"));
+        recordRequest(state, ctx, integrationId, method, url, null, false, errorCode, message, null,
+                Map.of(), startedNanos);
+    }
+
+    private void recordRequest(
+            RecordState state, ActionContext ctx, UUID integrationId, String method, String url,
+            Integer status, boolean success, String errorCode, String errorMessage,
+            String snippet, Map<String, String> headers, long startedNanos) {
+        if (state.done) {
+            return;
+        }
+        state.done = true;
+        if (recorder == null || ctx == null || ctx.ownerId() == null) {
+            return;
+        }
+        String kind = IntegrationRequestRecord.KIND_HTTP_REQUEST;
+        int attempt = 1;
+        if (ctx.metadata() != null) {
+            Object kindValue = ctx.metadata().get("integrationRequestKind");
+            if (kindValue instanceof String s && !s.isBlank()) {
+                kind = s;
+            }
+            Object attemptValue = ctx.metadata().get("attempt");
+            if (attemptValue instanceof Number n) {
+                attempt = Math.max(1, n.intValue());
+            }
+        }
+        try {
+            recorder.record(new IntegrationRequestRecord(
+                    ctx.ownerId(), IntegrationRequestRecord.OUTBOUND, kind,
+                    null, ctx.executionId(), ctx.nodeId(), integrationId,
+                    method, url, status, success, false, errorCode, errorMessage, snippet,
+                    (System.nanoTime() - startedNanos) / 1_000_000, attempt,
+                    headers == null || headers.isEmpty() ? null : objectMapper.valueToTree(new LinkedHashMap<>(headers))));
+        } catch (RuntimeException ignored) {
+            // Recording is best-effort and must never affect execution.
+        }
+    }
+
+    private static String snippet(HttpResponseData response) {
+        if (response == null || response.body() == null || response.body().length == 0) {
+            return null;
+        }
+        String text = new String(response.body(), StandardCharsets.UTF_8);
+        return text.length() > 4096 ? text.substring(0, 4096) : text;
+    }
+
+    private static final class RecordState {
+        private boolean done;
     }
 
     private ActionIntegration loadIntegration(UUID ownerId, UUID integrationId) {
@@ -229,6 +351,11 @@ public class HttpRequestHandler implements ActionHandler {
             throw new NonRetryableActionException(
                     INTEGRATION_INVALID, "HTTP integration auth type is invalid.");
         }
+        IntegrationAuthenticator authenticator = authenticators.get(authType);
+        if (authenticator == null) {
+            throw new NonRetryableActionException(
+                    INTEGRATION_INVALID, "HTTP integration auth type is invalid.");
+        }
         if ("NONE".equals(authType)) {
             return;
         }
@@ -236,29 +363,31 @@ public class HttpRequestHandler implements ActionHandler {
             throw new NonRetryableActionException(
                     INTEGRATION_INVALID, "HTTP integration has no stored credential.");
         }
-        String secret;
-        try {
-            secret = integrationService.decryptCredential(ctx.ownerId(), integration.credentialId());
-        } catch (RuntimeException ex) {
-            throw new NonRetryableActionException(
-                    INTEGRATION_INVALID, "HTTP integration credential could not be read.");
+        String apiKeyHeader = null;
+        if ("API_KEY".equals(authType)) {
+            apiKeyHeader = textOrDefault(integrationConfig.get("apiKeyHeader"), "X-API-Key");
+            if (!HEADER_NAME.matcher(apiKeyHeader).matches()
+                    || BLOCKED_HEADERS.contains(apiKeyHeader.toLowerCase(java.util.Locale.ROOT))
+                    || INTEGRATION_AUTH_HEADER_FORBIDDEN.matcher(apiKeyHeader).matches()) {
+                throw new NonRetryableActionException(
+                        INTEGRATION_INVALID, "HTTP integration API key header is invalid.");
+            }
         }
-        if (secret == null || secret.isBlank() || hasControlChars(secret)) {
-            throw new NonRetryableActionException(
-                    INTEGRATION_INVALID, "HTTP integration credential is invalid.");
-        }
-        if ("BEARER".equals(authType)) {
-            headers.put("Authorization", "Bearer " + secret);
-            return;
-        }
-        String headerName = textOrDefault(integrationConfig.get("apiKeyHeader"), "X-API-Key");
-        if (!HEADER_NAME.matcher(headerName).matches()
-                || BLOCKED_HEADERS.contains(headerName.toLowerCase(java.util.Locale.ROOT))
-                || INTEGRATION_AUTH_HEADER_FORBIDDEN.matcher(headerName).matches()) {
-            throw new NonRetryableActionException(
-                    INTEGRATION_INVALID, "HTTP integration API key header is invalid.");
-        }
-        headers.put(headerName, secret);
+        String headerName = apiKeyHeader;
+        authenticator.apply(() -> {
+            String secret;
+            try {
+                secret = integrationService.decryptCredential(ctx.ownerId(), integration.credentialId());
+            } catch (RuntimeException ex) {
+                throw new NonRetryableActionException(
+                        INTEGRATION_INVALID, "HTTP integration credential could not be read.");
+            }
+            if (secret == null || secret.isBlank() || hasControlChars(secret)) {
+                throw new NonRetryableActionException(
+                        INTEGRATION_INVALID, "HTTP integration credential is invalid.");
+            }
+            return secret;
+        }, headerName, headers);
     }
 
     private String resolveAgainstBaseUrl(String rawUrl, JsonNode integrationConfig) {
