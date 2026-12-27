@@ -32,6 +32,12 @@ public enum ErrorCode {
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded."),
     AI_DRAFT_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "AI draft failed validation."),
     AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AI provider error."),
+    OAUTH_NOT_CONFIGURED(HttpStatus.CONFLICT, "OAuth provider is not configured."),
+    OAUTH_PROVIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "OAuth provider was not found."),
+    OAUTH_STATE_INVALID(HttpStatus.BAD_REQUEST, "OAuth state is invalid or expired."),
+    ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "Connected account was not found."),
+    ACCOUNT_IN_USE(HttpStatus.CONFLICT, "Connected account is in use by an active workflow."),
+    ACCOUNT_RECONNECT_REQUIRED(HttpStatus.CONFLICT, "Connected account requires reconnection."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
 
     private final HttpStatus status;

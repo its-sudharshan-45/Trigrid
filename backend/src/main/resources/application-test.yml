@@ -21,6 +21,17 @@ trigrid:
     secret: dGVzdC1vbmx5LTM2LWJ5dGVzLWp3dC1zZWNyZXQta2V5LWZvci1jaS0wMQ==
   encryption:
     key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  oauth:
+    frontend-base-url: http://localhost:5173
+    google:
+      client-id: test-google-client
+      client-secret: test-google-secret
+    slack:
+      client-id: test-slack-client
+      client-secret: test-slack-secret
+    github:
+      client-id: test-github-client
+      client-secret: test-github-secret
   execution:
     default-timeout-seconds: 30
     http-allowed-ports: 80,443

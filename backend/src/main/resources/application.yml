@@ -101,4 +101,16 @@ trigrid:
   ai:
     api-key: ${TRIGRID_LLM_API_KEY:}
     model: ${TRIGRID_LLM_MODEL:}
+  oauth:
+    frontend-base-url: ${TRIGRID_FRONTEND_BASE_URL:}
+    state-ttl-minutes: ${TRIGRID_OAUTH_STATE_TTL_MINUTES:10}
+    google:
+      client-id: ${TRIGRID_OAUTH_GOOGLE_CLIENT_ID:}
+      client-secret: ${TRIGRID_OAUTH_GOOGLE_CLIENT_SECRET:}
+    slack:
+      client-id: ${TRIGRID_OAUTH_SLACK_CLIENT_ID:}
+      client-secret: ${TRIGRID_OAUTH_SLACK_CLIENT_SECRET:}
+    github:
+      client-id: ${TRIGRID_OAUTH_GITHUB_CLIENT_ID:}
+      client-secret: ${TRIGRID_OAUTH_GITHUB_CLIENT_SECRET:}
 
