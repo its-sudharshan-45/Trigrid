@@ -216,6 +216,51 @@ const subWorkflowConfigSchema = z
   })
   .passthrough();
 
+const googleSheetsConfigSchema = z
+  .object({
+    operation: z.enum([
+      'LIST_SPREADSHEETS',
+      'READ_ROWS',
+      'APPEND_ROWS',
+      'UPDATE_ROWS',
+      'CREATE_SPREADSHEET',
+    ]),
+    connectedAccountId: z.string(),
+    spreadsheetId: z.string().optional(),
+    range: z.string().optional(),
+    title: z.string().optional(),
+    values: z.unknown().optional(),
+  })
+  .passthrough();
+
+const slackConfigSchema = z
+  .object({
+    operation: z.enum(['LIST_CHANNELS', 'SEND_MESSAGE', 'SEND_FORMATTED_MESSAGE']),
+    connectedAccountId: z.string(),
+    channel: z.string().optional(),
+    text: z.string().optional(),
+    threadTs: z.string().optional(),
+    blocks: z.unknown().optional(),
+  })
+  .passthrough();
+
+const githubConfigSchema = z
+  .object({
+    operation: z.enum([
+      'LIST_REPOSITORIES',
+      'LIST_ISSUES',
+      'CREATE_ISSUE',
+      'CREATE_ISSUE_COMMENT',
+    ]),
+    connectedAccountId: z.string(),
+    repo: z.string().optional(),
+    title: z.string().optional(),
+    body: z.string().optional(),
+    labels: z.string().optional(),
+    issueNumber: z.union([integerSchema, z.string()]).optional(),
+  })
+  .passthrough();
+
 const positionSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -256,6 +301,9 @@ export const workflowNodeSchema = z.discriminatedUnion('type', [
   createNodeSchema('ACTION_SET_VARIABLE', setVariableConfigSchema),
   createNodeSchema('ACTION_TRANSFORM', transformConfigSchema),
   createNodeSchema('ACTION_SUB_WORKFLOW', subWorkflowConfigSchema),
+  createNodeSchema('ACTION_GOOGLE_SHEETS', googleSheetsConfigSchema),
+  createNodeSchema('ACTION_SLACK', slackConfigSchema),
+  createNodeSchema('ACTION_GITHUB', githubConfigSchema),
 ]);
 
 export const workflowEdgeSchema = z.object({

@@ -171,6 +171,27 @@ function serializeNode(node: EditorNode): WorkflowNode {
         position,
         data: serializeNodeData(data),
       };
+    case 'ACTION_GOOGLE_SHEETS':
+      return {
+        id: node.id,
+        type: 'ACTION_GOOGLE_SHEETS',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'ACTION_SLACK':
+      return {
+        id: node.id,
+        type: 'ACTION_SLACK',
+        position,
+        data: serializeNodeData(data),
+      };
+    case 'ACTION_GITHUB':
+      return {
+        id: node.id,
+        type: 'ACTION_GITHUB',
+        position,
+        data: serializeNodeData(data),
+      };
   }
 }
 
@@ -425,6 +446,42 @@ function deserializeNode(node: WorkflowNode): EditorNode {
         position,
         data: buildEditorNodeData(
           'ACTION_SUB_WORKFLOW',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_GOOGLE_SHEETS':
+      return {
+        id,
+        type: 'ACTION_GOOGLE_SHEETS',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_GOOGLE_SHEETS',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_SLACK':
+      return {
+        id,
+        type: 'ACTION_SLACK',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_SLACK',
+          node.data.label,
+          node.data.config,
+          node.data.retry,
+        ),
+      };
+    case 'ACTION_GITHUB':
+      return {
+        id,
+        type: 'ACTION_GITHUB',
+        position,
+        data: buildEditorNodeData(
+          'ACTION_GITHUB',
           node.data.label,
           node.data.config,
           node.data.retry,

@@ -32,6 +32,18 @@ const NODE_CONFIG_FACTORIES: NodeConfigFactoryMap = {
   ACTION_SET_VARIABLE: () => ({ assignments: { value: '' } }),
   ACTION_TRANSFORM: () => ({ assignments: { value: '' } }),
   ACTION_SUB_WORKFLOW: () => ({ workflowId: '', input: {} }),
+  ACTION_GOOGLE_SHEETS: () => ({
+    operation: 'READ_ROWS',
+    connectedAccountId: '',
+    spreadsheetId: '',
+  }),
+  ACTION_SLACK: () => ({
+    operation: 'SEND_MESSAGE',
+    connectedAccountId: '',
+    channel: '',
+    text: '',
+  }),
+  ACTION_GITHUB: () => ({ operation: 'LIST_REPOSITORIES', connectedAccountId: '' }),
 };
 
 export function createDefaultNodeConfig<T extends WorkflowNodeType>(
@@ -80,6 +92,12 @@ export function createEditorNodeData(
     case 'ACTION_TRANSFORM':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
     case 'ACTION_SUB_WORKFLOW':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_GOOGLE_SHEETS':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_SLACK':
+      return { label, nodeType: type, config: createDefaultNodeConfig(type) };
+    case 'ACTION_GITHUB':
       return { label, nodeType: type, config: createDefaultNodeConfig(type) };
   }
 }

@@ -1,7 +1,12 @@
 import type { WorkflowNode } from '../../../types/workflow';
 
 export type WorkflowNodeType = WorkflowNode['type'];
-export type NodePaletteSectionId = 'triggers' | 'conditions' | 'actions' | 'advanced';
+export type NodePaletteSectionId =
+  | 'triggers'
+  | 'conditions'
+  | 'actions'
+  | 'applications'
+  | 'advanced';
 
 export type NodePaletteItem = {
   type: WorkflowNodeType;
@@ -93,9 +98,27 @@ const NODE_DEFINITIONS: Record<
     label: 'Sub-workflow',
     description: 'Run another active workflow you own and use its outputs.',
   },
+  ACTION_GOOGLE_SHEETS: {
+    label: 'Google Sheets',
+    description: 'Read, append, update, or create spreadsheets via a connected account.',
+  },
+  ACTION_SLACK: {
+    label: 'Slack',
+    description: 'List channels and post messages via a connected account.',
+  },
+  ACTION_GITHUB: {
+    label: 'GitHub',
+    description: 'List repositories/issues and create issues or comments.',
+  },
 };
 
-const SECTION_ORDER: NodePaletteSectionId[] = ['triggers', 'conditions', 'actions', 'advanced'];
+const SECTION_ORDER: NodePaletteSectionId[] = [
+  'triggers',
+  'conditions',
+  'actions',
+  'applications',
+  'advanced',
+];
 
 const TRIGGER_NODE_TYPES: WorkflowNodeType[] = [
   'TRIGGER_WEBHOOK',
@@ -131,6 +154,10 @@ const SECTION_DEFINITIONS: Record<
       'ACTION_DELAY',
       'ACTION_LOG',
     ],
+  },
+  applications: {
+    label: 'Applications',
+    types: ['ACTION_GOOGLE_SHEETS', 'ACTION_SLACK', 'ACTION_GITHUB'],
   },
   advanced: {
     label: 'Advanced',

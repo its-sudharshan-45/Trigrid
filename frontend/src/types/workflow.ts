@@ -89,7 +89,46 @@ export type WorkflowNode =
         operations?: Array<{ op: 'UPPERCASE' | 'LOWERCASE' | 'TRIM'; source: string; target: string }>;
       }
     >
-  | NodeBase<'ACTION_SUB_WORKFLOW', { workflowId: string; input?: Record<string, unknown> }>;
+  | NodeBase<'ACTION_SUB_WORKFLOW', { workflowId: string; input?: Record<string, unknown> }>
+  | NodeBase<
+      'ACTION_GOOGLE_SHEETS',
+      {
+        operation:
+          | 'LIST_SPREADSHEETS'
+          | 'READ_ROWS'
+          | 'APPEND_ROWS'
+          | 'UPDATE_ROWS'
+          | 'CREATE_SPREADSHEET';
+        connectedAccountId: string;
+        spreadsheetId?: string;
+        range?: string;
+        title?: string;
+        values?: unknown;
+      }
+    >
+  | NodeBase<
+      'ACTION_SLACK',
+      {
+        operation: 'LIST_CHANNELS' | 'SEND_MESSAGE' | 'SEND_FORMATTED_MESSAGE';
+        connectedAccountId: string;
+        channel?: string;
+        text?: string;
+        threadTs?: string;
+        blocks?: unknown;
+      }
+    >
+  | NodeBase<
+      'ACTION_GITHUB',
+      {
+        operation: 'LIST_REPOSITORIES' | 'LIST_ISSUES' | 'CREATE_ISSUE' | 'CREATE_ISSUE_COMMENT';
+        connectedAccountId: string;
+        repo?: string;
+        title?: string;
+        body?: string;
+        labels?: string;
+        issueNumber?: number | string;
+      }
+    >;
 
 export type WorkflowEdge = {
   id: string;
