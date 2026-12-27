@@ -67,6 +67,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/google").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/webhooks/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/oauth/callback/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(traceFilter, SecurityContextHolderFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
