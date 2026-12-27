@@ -28,6 +28,9 @@ const WORKFLOW_NODE_COMPONENTS = {
   ACTION_SET_VARIABLE: ActionNode,
   ACTION_TRANSFORM: ActionNode,
   ACTION_SUB_WORKFLOW: ActionNode,
+  ACTION_GOOGLE_SHEETS: ActionNode,
+  ACTION_SLACK: ActionNode,
+  ACTION_GITHUB: ActionNode,
 } satisfies Record<WorkflowNodeType, EditorNodeComponent>;
 
 export const EDITOR_NODE_TYPES: NodeTypes = WORKFLOW_NODE_COMPONENTS;

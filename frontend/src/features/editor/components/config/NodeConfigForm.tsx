@@ -9,6 +9,11 @@ import {
   TransformConfigForm,
 } from './AdvancedConfigForms';
 import { ConditionConfigForm } from './ConditionConfigForm';
+import {
+  GitHubConfigForm,
+  GoogleSheetsConfigForm,
+  SlackConfigForm,
+} from './ConnectorConfigForms';
 import { DatabaseConfigForm } from './DatabaseConfigForm';
 import { EmailConfigForm } from './EmailConfigForm';
 import { HttpConfigForm } from './HttpConfigForm';
@@ -148,6 +153,27 @@ export function NodeConfigForm({ node }: NodeConfigFormProps) {
         <SubWorkflowConfigForm
           config={data.config}
           onChange={(config) => updateNodeConfig(node.id, 'ACTION_SUB_WORKFLOW', config)}
+        />
+      );
+    case 'ACTION_GOOGLE_SHEETS':
+      return (
+        <GoogleSheetsConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_GOOGLE_SHEETS', config)}
+        />
+      );
+    case 'ACTION_SLACK':
+      return (
+        <SlackConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_SLACK', config)}
+        />
+      );
+    case 'ACTION_GITHUB':
+      return (
+        <GitHubConfigForm
+          config={data.config}
+          onChange={(config) => updateNodeConfig(node.id, 'ACTION_GITHUB', config)}
         />
       );
   }

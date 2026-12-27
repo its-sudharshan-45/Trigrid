@@ -124,6 +124,21 @@ const NODE_ICONS: Record<WorkflowNodeType, ReactNode> = {
       <rect x="8" y="8" width="8" height="8" rx="1.5" />
     </>
   ),
+  ACTION_GOOGLE_SHEETS: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18M3 14h18M9 9v11M15 9v11" />
+    </>
+  ),
+  ACTION_SLACK: (
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+  ),
+  ACTION_GITHUB: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 12.5c.8-.7 2.2-.7 3 0M12 12v3.5" />
+    </>
+  ),
 };
 
 type NodeTypeIconProps = {
