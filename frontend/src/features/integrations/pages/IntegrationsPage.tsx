@@ -9,6 +9,10 @@ import { SelectField } from '../../../components/ui/SelectField';
 import { TextField } from '../../../components/ui/TextField';
 import { extractApiError } from '../../../lib/apiErrors';
 import {
+  ApplicationConnectorsSection,
+  OAuthCallbackBanner,
+} from '../../connectors/components/ApplicationConnectorsSection';
+import {
   activateIntegration,
   createIntegration,
   deactivateIntegration,
@@ -338,6 +342,8 @@ export function IntegrationsPage() {
 
       {error !== null ? <Alert tone="error">{error}</Alert> : null}
       {notice !== null ? <Alert tone="success">{notice}</Alert> : null}
+      <OAuthCallbackBanner />
+      <ApplicationConnectorsSection onNotice={setNotice} />
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-white">Your integrations</h2>
