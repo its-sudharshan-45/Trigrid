@@ -38,6 +38,19 @@ final class NodeConfigValidator {
 
     record IntegrationReference(String nodeId, UUID integrationId) {}
 
+    /** Phase 8: a connector node's connected-account reference (ownership checked by caller). */
+    record ConnectorReference(String nodeId, UUID connectedAccountId) {}
+
+    /** Extracts the connected-account reference from a connector node config, if well-formed. */
+    static java.util.Optional<ConnectorReference> connectorReference(String nodeId, JsonNode config) {
+        JsonNode value = field(config, "connectedAccountId");
+        if (value == null || !value.isTextual() || value.asText().isBlank()
+                || !UUID_PATTERN.matcher(value.asText().trim()).matches()) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new ConnectorReference(nodeId, UUID.fromString(value.asText().trim())));
+    }
+
     static List<IntegrationReference> validate(
             String nodeId, String type, JsonNode config, List<ValidationError> errors) {
         List<IntegrationReference> references = new ArrayList<>();
@@ -63,6 +76,12 @@ final class NodeConfigValidator {
             case "ACTION_SET_VARIABLE" -> validateSetVariable(nodeId, config, errors);
             case "ACTION_TRANSFORM" -> validateTransform(nodeId, config, errors);
             case "ACTION_SUB_WORKFLOW" -> validateSubWorkflow(nodeId, config, errors);
+            case "ACTION_GOOGLE_SHEETS" -> validateConnector(nodeId, config,
+                    NodeSpecRegistry.GOOGLE_SHEETS_OPERATIONS, references, errors);
+            case "ACTION_SLACK" -> validateConnector(nodeId, config,
+                    NodeSpecRegistry.SLACK_OPERATIONS, references, errors);
+            case "ACTION_GITHUB" -> validateConnector(nodeId, config,
+                    NodeSpecRegistry.GITHUB_OPERATIONS, references, errors);
             default -> { /* Unknown types are reported by the main validator. */ }
         }
         return references;
@@ -360,6 +379,22 @@ final class NodeConfigValidator {
         JsonNode input = field(config, "input");
         if (!isAbsent(input) && !input.isObject()) {
             errors.add(error(nodeId, INVALID_CONFIG, "'input' must be an object"));
+        }
+    }
+
+    /** Phase 8: connector node config shape (account UUID + operation allowlist). */
+    private static void validateConnector(
+            String nodeId, JsonNode config, Set<String> operations,
+            List<IntegrationReference> references, List<ValidationError> errors) {
+        JsonNode account = field(config, "connectedAccountId");
+        if (isAbsent(account)) {
+            errors.add(error(nodeId, MISSING_FIELD, "'connectedAccountId' is required"));
+        } else if (!account.isTextual() || !UUID_PATTERN.matcher(account.asText().trim()).matches()) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'connectedAccountId' must be a valid UUID"));
+        }
+        String operation = requireText(nodeId, config, "operation", "operation", errors);
+        if (operation != null && !operations.contains(operation)) {
+            errors.add(error(nodeId, INVALID_CONFIG, "'operation' must be one of " + sorted(operations)));
         }
     }
 

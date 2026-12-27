@@ -32,7 +32,23 @@ public final class NodeSpecRegistry {
             "ACTION_SET_VARIABLE",
             "ACTION_TRANSFORM",
             "ACTION_SUB_WORKFLOW",
-            "ACTION_OUTBOUND_WEBHOOK");
+            "ACTION_OUTBOUND_WEBHOOK",
+            // Phase 8: application connector actions (operation allowlists below).
+            "ACTION_GOOGLE_SHEETS",
+            "ACTION_SLACK",
+            "ACTION_GITHUB");
+
+    /** Phase 8: connector operation allowlists (parity-tested against the connector registry). */
+    public static final Set<String> GOOGLE_SHEETS_OPERATIONS = Set.of(
+            "LIST_SPREADSHEETS", "READ_ROWS", "APPEND_ROWS", "UPDATE_ROWS", "CREATE_SPREADSHEET");
+    public static final Set<String> SLACK_OPERATIONS = Set.of(
+            "LIST_CHANNELS", "SEND_MESSAGE", "SEND_FORMATTED_MESSAGE");
+    public static final Set<String> GITHUB_OPERATIONS = Set.of(
+            "LIST_REPOSITORIES", "LIST_ISSUES", "CREATE_ISSUE", "CREATE_ISSUE_COMMENT");
+
+    /** Phase 8: read-only operations safe to replay after a crash (writes are not). */
+    public static final Set<String> CONNECTOR_READ_ONLY_OPERATIONS = Set.of(
+            "LIST_SPREADSHEETS", "READ_ROWS", "LIST_CHANNELS", "LIST_REPOSITORIES", "LIST_ISSUES");
 
     public static final Set<String> SUPPORTED_APP_EVENTS = Set.of("USER_REGISTERED");
 

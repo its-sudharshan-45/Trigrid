@@ -47,6 +47,10 @@ public class IntegrationRequest {
     @Column(name = "integration_id")
     private UUID integrationId;
 
+    /** Phase 8: connected account that produced this call (null for Phase 7 kinds). */
+    @Column(name = "connected_account_id")
+    private UUID connectedAccountId;
+
     @Column(name = "method", length = 10)
     private String method;
 
@@ -122,6 +126,8 @@ public class IntegrationRequest {
     public UUID getExecutionId() { return executionId; }
     public String getNodeId() { return nodeId; }
     public UUID getIntegrationId() { return integrationId; }
+    public UUID getConnectedAccountId() { return connectedAccountId; }
+    void setConnectedAccountId(UUID connectedAccountId) { this.connectedAccountId = connectedAccountId; }
     public String getMethod() { return method; }
     public String getUrl() { return url; }
     public Integer getStatusCode() { return statusCode; }

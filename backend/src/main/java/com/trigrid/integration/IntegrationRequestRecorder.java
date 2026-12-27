@@ -39,12 +39,20 @@ public class IntegrationRequestRecorder {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(IntegrationRequestRecord raw) {
+        record(raw, null);
+    }
+
+    /** Phase 8: record a connector call against its connected account. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(IntegrationRequestRecord raw, java.util.UUID connectedAccountId) {
         if (raw == null || raw.ownerId() == null) {
             return;
         }
         try {
             IntegrationRequestRecord safe = sanitize(raw);
-            repository.saveAndFlush(new IntegrationRequest(safe));
+            IntegrationRequest entity = new IntegrationRequest(safe);
+            entity.setConnectedAccountId(connectedAccountId);
+            repository.saveAndFlush(entity);
         } catch (RuntimeException ex) {
             log.warn("Failed to record integration request kind={} ownerId={}",
                     raw == null ? null : raw.kind(), raw == null ? null : raw.ownerId());

@@ -28,6 +28,9 @@ public record IntegrationRequestRecord(
     public static final String KIND_HTTP_REQUEST = "HTTP_REQUEST";
     public static final String KIND_OUTBOUND_WEBHOOK = "OUTBOUND_WEBHOOK";
     public static final String KIND_INTEGRATION_TEST = "INTEGRATION_TEST";
+    public static final String KIND_GOOGLE_SHEETS = "GOOGLE_SHEETS";
+    public static final String KIND_SLACK = "SLACK";
+    public static final String KIND_GITHUB = "GITHUB";
     public static final String INBOUND = "INBOUND";
     public static final String OUTBOUND = "OUTBOUND";
 }

@@ -1,5 +1,7 @@
 package com.trigrid.execution;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.trigrid.common.validation.NodeSpecRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +31,12 @@ public class ExecutionRecoveryService {
             // Phase 6: pure/no-external-effect types are safe to replay. ACTION_SUB_WORKFLOW
             // is deliberately excluded (child side effects are unknown mid-crash).
             "ACTION_SET_VARIABLE", "ACTION_TRANSFORM", "CONTROL_PARALLEL", "CONTROL_JOIN", "CONTROL_LOOP");
+
+    /** Phase 8: connector node types. Safe-to-replay only for read-only operations
+     *  (provider write APIs have no idempotency keys, so a mid-crash write is
+     *  uncertain and must dead-letter for manual retry, like email). */
+    public static final Set<String> CONNECTOR_NODE_TYPES = Set.of(
+            "ACTION_GOOGLE_SHEETS", "ACTION_SLACK", "ACTION_GITHUB");
 
     private final ExecutionRepository executionRepository;
     private final ExecutionStepRepository stepRepository;
@@ -146,7 +154,14 @@ public class ExecutionRecoveryService {
     }
 
     public static boolean isSafeToReplay(ExecutionStep step) {
-        return step != null && SAFE_REPLAY_TYPES.contains(step.getNodeType());
+        if (step == null) return false;
+        if (CONNECTOR_NODE_TYPES.contains(step.getNodeType())) {
+            JsonNode input = step.getInput();
+            JsonNode op = input == null ? null : input.get("operation");
+            return op != null && op.isTextual()
+                    && NodeSpecRegistry.CONNECTOR_READ_ONLY_OPERATIONS.contains(op.asText());
+        }
+        return SAFE_REPLAY_TYPES.contains(step.getNodeType());
     }
 
     /** Eligibility helper for unit tests / engine gating. */

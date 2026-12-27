@@ -11,14 +11,17 @@ import static com.trigrid.workflow.WorkflowValidationCodes.MULTIPLE_INCOMING_EDG
 import static com.trigrid.workflow.WorkflowValidationCodes.MULTIPLE_TRIGGERS;
 import static com.trigrid.workflow.WorkflowValidationCodes.NO_TRIGGER;
 import static com.trigrid.workflow.WorkflowValidationCodes.UNKNOWN_NODE_TYPE;
+import static com.trigrid.workflow.WorkflowValidationCodes.CONNECTOR_NOT_OWNED;
 import static com.trigrid.workflow.WorkflowValidationCodes.UNREACHABLE_NODE;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.trigrid.common.port.ConnectedAccountOwnershipPort;
 import com.trigrid.common.port.IntegrationOwnershipPort;
 import com.trigrid.common.port.WorkflowOwnershipPort;
 import com.trigrid.common.validation.NodeSpecRegistry;
+import com.trigrid.workflow.NodeConfigValidator.ConnectorReference;
 import com.trigrid.workflow.NodeConfigValidator.IntegrationReference;
 import com.trigrid.workflow.dto.WorkflowDefinition;
 import com.trigrid.workflow.WorkflowValidator.ValidationError;
@@ -61,28 +64,40 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
     private final ObjectMapper objectMapper;
     private final IntegrationOwnershipPort integrationOwnershipPort;
     private final WorkflowOwnershipPort workflowOwnershipPort;
+    private final ConnectedAccountOwnershipPort connectedAccountOwnershipPort;
 
     @Autowired
     public WorkflowDefinitionValidator(
             ObjectMapper objectMapper,
             ObjectProvider<IntegrationOwnershipPort> integrationOwnershipPortProvider,
-            ObjectProvider<WorkflowOwnershipPort> workflowOwnershipPortProvider) {
+            ObjectProvider<WorkflowOwnershipPort> workflowOwnershipPortProvider,
+            ObjectProvider<ConnectedAccountOwnershipPort> connectedAccountOwnershipPortProvider) {
         this(objectMapper,
                 integrationOwnershipPortProvider.getIfAvailable(),
-                workflowOwnershipPortProvider.getIfAvailable());
+                workflowOwnershipPortProvider.getIfAvailable(),
+                connectedAccountOwnershipPortProvider.getIfAvailable());
     }
 
     WorkflowDefinitionValidator(ObjectMapper objectMapper, IntegrationOwnershipPort integrationOwnershipPort) {
-        this(objectMapper, integrationOwnershipPort, null);
+        this(objectMapper, integrationOwnershipPort, null, null);
     }
 
     WorkflowDefinitionValidator(
             ObjectMapper objectMapper,
             IntegrationOwnershipPort integrationOwnershipPort,
             WorkflowOwnershipPort workflowOwnershipPort) {
+        this(objectMapper, integrationOwnershipPort, workflowOwnershipPort, null);
+    }
+
+    WorkflowDefinitionValidator(
+            ObjectMapper objectMapper,
+            IntegrationOwnershipPort integrationOwnershipPort,
+            WorkflowOwnershipPort workflowOwnershipPort,
+            ConnectedAccountOwnershipPort connectedAccountOwnershipPort) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.integrationOwnershipPort = integrationOwnershipPort;
         this.workflowOwnershipPort = workflowOwnershipPort;
+        this.connectedAccountOwnershipPort = connectedAccountOwnershipPort;
     }
 
     @Override
@@ -112,6 +127,7 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
         Graph graph = validateGraph(nodesById, edges, errors);
 
         List<IntegrationReference> integrationReferences = new ArrayList<>();
+        List<ConnectorReference> connectorReferences = new ArrayList<>();
         ExpressionValidator expressionValidator = new ExpressionValidator(
                 nodesById.keySet(), graph.ancestorsByNode());
         for (ParsedNode node : nodesById.values()) {
@@ -119,12 +135,18 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
             if (node.configValid() && node.type() != null && NodeSpecRegistry.isSupportedType(node.type())) {
                 integrationReferences.addAll(
                         NodeConfigValidator.validate(node.id(), node.type(), node.config(), errors));
+                if (node.type() != null && (node.type().equals("ACTION_GOOGLE_SHEETS")
+                        || node.type().equals("ACTION_SLACK") || node.type().equals("ACTION_GITHUB"))) {
+                    NodeConfigValidator.connectorReference(node.id(), node.config())
+                            .ifPresent(connectorReferences::add);
+                }
             }
             if (node.configValid() && node.config() != null) {
                 expressionValidator.validateConfig(node.id(), node.config(), errors);
             }
         }
         validateIntegrationOwnership(integrationReferences, ownerId, errors);
+        validateConnectorOwnership(connectorReferences, ownerId, errors);
         validateSubWorkflowOwnership(nodesById, ownerId, errors);
         return result(errors);
     }
@@ -657,6 +679,22 @@ public class WorkflowDefinitionValidator implements WorkflowValidator {
             if (!integrationOwnershipPort.isOwnedBy(reference.integrationId(), ownerId)) {
                 errors.add(error(reference.nodeId(), INTEGRATION_NOT_OWNED,
                         "Integration is not owned by the workflow owner"));
+            }
+        }
+    }
+
+    /** Phase 8: connector connected-account ownership (mirrors integration ownership). */
+    private void validateConnectorOwnership(
+            List<ConnectorReference> references, UUID ownerId, List<ValidationError> errors) {
+        for (ConnectorReference reference : references) {
+            if (connectedAccountOwnershipPort == null || ownerId == null) {
+                errors.add(error(reference.nodeId(), CONNECTOR_NOT_OWNED,
+                        "Connected account ownership could not be verified"));
+                continue;
+            }
+            if (!connectedAccountOwnershipPort.isOwnedBy(reference.connectedAccountId(), ownerId)) {
+                errors.add(error(reference.nodeId(), CONNECTOR_NOT_OWNED,
+                        "Connected account is not owned by the workflow owner"));
             }
         }
     }

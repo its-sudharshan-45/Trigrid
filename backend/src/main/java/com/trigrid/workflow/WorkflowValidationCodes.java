@@ -18,6 +18,7 @@ final class WorkflowValidationCodes {
     static final String INTEGRATION_NOT_OWNED = "INTEGRATION_NOT_OWNED";
     static final String INVALID_CONFIG = "INVALID_CONFIG";
     static final String SUB_WORKFLOW_NOT_OWNED = "SUB_WORKFLOW_NOT_OWNED";
+    static final String CONNECTOR_NOT_OWNED = "CONNECTOR_NOT_OWNED";
 
     private WorkflowValidationCodes() {}
 }

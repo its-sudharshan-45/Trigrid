@@ -33,7 +33,11 @@ public class FailureClassifier {
             case "INVALID_NODE_CONFIG", "ACTION_NOT_SUPPORTED", "WORKFLOW_INVALID",
                  "EXPRESSION_ERROR", "VALIDATION_ERROR",
                  "LOOP_LIMIT_EXCEEDED", "INVALID_LOOP_SOURCE", "SUB_WORKFLOW_DEPTH_EXCEEDED",
-                 "SUB_WORKFLOW_NOT_FOUND", "SUB_WORKFLOW_NOT_ACTIVE", "SUB_WORKFLOW_CANCELLED" -> FailureKind.NON_RETRYABLE;
+                 "SUB_WORKFLOW_NOT_FOUND", "SUB_WORKFLOW_NOT_ACTIVE", "SUB_WORKFLOW_CANCELLED",
+                 // Phase 8: permanent connector/provider failures never retry indefinitely.
+                 "ACCOUNT_NOT_CONNECTED", "ACCOUNT_RECONNECT_REQUIRED", "PROVIDER_REQUEST_REJECTED",
+                 "PROVIDER_AUTHORIZATION_FAILED", "PROVIDER_INSUFFICIENT_SCOPES", "PROVIDER_NOT_FOUND",
+                 "OAUTH_REFRESH_REJECTED" -> FailureKind.NON_RETRYABLE;
             default -> FailureKind.UNKNOWN;
         };
     }
