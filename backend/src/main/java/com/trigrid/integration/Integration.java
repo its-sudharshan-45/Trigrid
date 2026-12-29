@@ -33,6 +33,9 @@ public class Integration {
     @Column(name = "owner_id", nullable = false, updatable = false)
     private UUID ownerId;
 
+    @Column(name = "organization_id", updatable = false)
+    private UUID organizationId;
+
     @Column(name = "name", nullable = false, length = 120)
     private String name;
 
@@ -88,6 +91,11 @@ public class Integration {
         updatedAt = Instant.now();
     }
 
+    public Integration(UUID ownerId, UUID organizationId, String name, IntegrationType type, JsonNode config, UUID credentialId) {
+        this(ownerId, name, type, config, credentialId);
+        this.organizationId = organizationId;
+    }
+
     public void updateDetails(String name, IntegrationType type, JsonNode config, UUID credentialId) {
         this.name = Objects.requireNonNull(name, "name");
         this.type = Objects.requireNonNull(type, "type");
@@ -113,6 +121,10 @@ public class Integration {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getOrganizationId() {
+        return organizationId;
     }
 
     public String getName() {

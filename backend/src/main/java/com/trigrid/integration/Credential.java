@@ -31,6 +31,9 @@ public class Credential {
     @Column(name = "owner_id", nullable = false, updatable = false)
     private UUID ownerId;
 
+    @Column(name = "organization_id", updatable = false)
+    private UUID organizationId;
+
     @Column(name = "name", nullable = false, length = 120)
     private String name;
 
@@ -52,6 +55,11 @@ public class Credential {
 
     protected Credential() {
         // Required by JPA.
+    }
+
+    public Credential(UUID ownerId, UUID organizationId, String name, CredentialType type, String placeholderEncrypted) {
+        this(ownerId, name, type, placeholderEncrypted);
+        this.organizationId = organizationId;
     }
 
     public Credential(UUID ownerId, String name, CredentialType type, String placeholderEncrypted) {
@@ -90,6 +98,10 @@ public class Credential {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getOrganizationId() {
+        return organizationId;
     }
 
     public String getName() {

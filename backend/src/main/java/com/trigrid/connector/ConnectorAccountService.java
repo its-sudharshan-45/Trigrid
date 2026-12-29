@@ -7,6 +7,9 @@ import com.trigrid.action.RetryableActionException;
 import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.port.ConnectedAccountOwnershipPort;
+import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.OrganizationContextHolder;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.port.ConnectedAccountUsagePort;
 import com.trigrid.connector.dto.ConnectedAccountResponse;
 import com.trigrid.integration.CredentialEncryptionService;
@@ -42,6 +45,14 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
     private final ConnectedAccountUsagePort usagePort;
     private final ObjectMapper objectMapper;
 
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
     @Autowired
     public ConnectorAccountService(ConnectedAccountRepository repository, OAuthTokenService tokenService,
                                    OAuthProviderClient client, CredentialEncryptionService encryption,
@@ -68,36 +79,75 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
     @Override
     @Transactional(readOnly = true)
     public boolean isOwnedBy(UUID connectedAccountId, UUID ownerId) {
-        return connectedAccountId != null && ownerId != null
-                && repository.existsByIdAndOwnerId(connectedAccountId, ownerId);
+        if (connectedAccountId == null || ownerId == null) {
+            return false;
+        }
+        if (repository.existsByIdAndOwnerId(connectedAccountId, ownerId)) {
+            return true;
+        }
+        if (organizationAccessPort == null) {
+            return false;
+        }
+        return repository.findById(connectedAccountId)
+                .map(a -> a.getOrganizationId() != null
+                        && organizationAccessPort.canRead(ownerId, a.getOrganizationId(), a.getOwnerId()))
+                .orElse(false);
     }
 
     @Transactional(readOnly = true)
     public List<ConnectedAccountResponse> list(UUID ownerId) {
-        return repository.findByOwnerIdOrderByCreatedAtDesc(ownerId).stream()
+        return accessibleAccounts(ownerId, null).stream()
                 .map(ConnectedAccountResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
     public List<ConnectedAccountResponse> list(UUID ownerId, OAuthProvider provider) {
-        return repository.findByOwnerIdAndProviderOrderByCreatedAtDesc(ownerId, provider).stream()
+        return accessibleAccounts(ownerId, provider).stream()
                 .map(ConnectedAccountResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
     public long countByProvider(UUID ownerId, OAuthProvider provider) {
-        return repository.findByOwnerIdAndProviderOrderByCreatedAtDesc(ownerId, provider).size();
+        return accessibleAccounts(ownerId, provider).size();
+    }
+
+    private List<ConnectedAccount> accessibleAccounts(UUID actorId, OAuthProvider provider) {
+        java.util.List<ConnectedAccount> owned = provider == null
+                ? repository.findByOwnerIdOrderByCreatedAtDesc(actorId)
+                : repository.findByOwnerIdAndProviderOrderByCreatedAtDesc(actorId, provider);
+        if (organizationAccessPort == null) {
+            return owned;
+        }
+        java.util.Optional<UUID> activeOrg = organizationAccessPort.resolveOrganizationWithPermission(
+                actorId, OrganizationContextHolder.get(), OrganizationPermission.READ_CONNECTED_ACCOUNTS);
+        java.util.Map<UUID, ConnectedAccount> byId = new java.util.LinkedHashMap<>();
+        owned.forEach(a -> byId.put(a.getId(), a));
+        java.util.Set<UUID> orgIds = organizationAccessPort.organizationIdsOf(actorId);
+        if (!orgIds.isEmpty()) {
+            java.util.List<ConnectedAccount> orgAccounts = provider == null
+                    ? repository.findByOrganizationIdInOrderByCreatedAtDesc(orgIds)
+                    : repository.findByOrganizationIdInAndProviderOrderByCreatedAtDesc(orgIds, provider);
+            orgAccounts.forEach(a -> byId.put(a.getId(), a));
+        }
+        return byId.values().stream()
+                .filter(a -> activeOrg.isEmpty()
+                        || a.getOrganizationId() == null && a.getOwnerId().equals(actorId)
+                        || activeOrg.get().equals(a.getOrganizationId()))
+                .sorted(java.util.Comparator.comparing(
+                        ConnectedAccount::getCreatedAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public ConnectedAccountResponse get(UUID ownerId, UUID accountId) {
-        return ConnectedAccountResponse.from(loadOwned(ownerId, accountId));
+        return ConnectedAccountResponse.from(loadAccessible(ownerId, accountId, OrganizationPermission.READ_CONNECTED_ACCOUNTS));
     }
 
     /** Connectivity test: ensures a valid token (refreshing if needed) and fetches identity. */
     @Transactional(readOnly = true)
     public ConnectedAccountResponse test(UUID ownerId, UUID accountId) {
-        ConnectedAccount account = loadOwned(ownerId, accountId);
+        ConnectedAccount account = loadAccessible(ownerId, accountId, OrganizationPermission.MANAGE_CONNECTED_ACCOUNTS);
         String token = tokenService.getValidAccessToken(ownerId, accountId, account.getProvider());
         try {
             client.fetchIdentity(account.getProvider(), token);
@@ -109,10 +159,12 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
 
     /** Editor resource listing via the connector's read operations. */
     public Map<String, Object> listResources(UUID ownerId, UUID accountId, String kind) {
-        ConnectedAccount account = tokenService.loadOwned(ownerId, accountId, null);
+        ConnectedAccount accessible = loadAccessible(ownerId, accountId, OrganizationPermission.READ_CONNECTED_ACCOUNTS);
+        UUID tokenOwnerId = accessible.getOwnerId();
+        ConnectedAccount account = tokenService.loadOwned(tokenOwnerId, accountId, null);
         ApplicationConnector connector = connectorRegistry.find(account.getProvider())
                 .orElseThrow(() -> new TrigridException(ErrorCode.OAUTH_PROVIDER_NOT_FOUND));
-        String accessToken = tokenService.getValidAccessToken(ownerId, accountId, account.getProvider());
+        String accessToken = tokenService.getValidAccessToken(tokenOwnerId, accountId, account.getProvider());
         ObjectNode config = objectMapper.createObjectNode();
         String operation = switch (account.getProvider()) {
             case GOOGLE -> "LIST_SPREADSHEETS";
@@ -122,17 +174,17 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
         config.put("operation", operation);
         if (kind != null && !kind.isBlank()) config.put("kind", kind);
         ApplicationConnector.ConnectorContext ctx = new ApplicationConnector.ConnectorContext(
-                ownerId, accountId, account.getProvider(), "resources:" + accountId, null, null, accessToken);
+                tokenOwnerId, accountId, account.getProvider(), "resources:" + accountId, null, null, accessToken);
         ApplicationConnector.ConnectorResult result = connector.execute(ctx, config);
         return result.output() == null ? Map.of() : result.output();
     }
 
     @Transactional
     public void disconnect(UUID ownerId, UUID accountId) {
-        if (usagePort != null && usagePort.isUsedByActiveWorkflow(accountId, ownerId)) {
+        ConnectedAccount account = loadAccessible(ownerId, accountId, OrganizationPermission.MANAGE_CONNECTED_ACCOUNTS);
+        if (usagePort != null && usagePort.isUsedByActiveWorkflow(accountId, account.getOwnerId())) {
             throw new TrigridException(ErrorCode.ACCOUNT_IN_USE);
         }
-        ConnectedAccount account = loadOwned(ownerId, accountId);
         // Best-effort provider revocation; local deletion proceeds regardless.
         try {
             String token = account.getAccessTokenEncrypted() == null ? null
@@ -146,6 +198,27 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
         repository.flush();
         log.info("Connected account disconnected accountId={} ownerId={} provider={}",
                 accountId, ownerId, account.getProvider());
+    }
+
+    @Transactional(readOnly = true)
+    public ConnectedAccount loadAccessible(UUID actorId, UUID accountId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return loadOwned(actorId, accountId);
+        }
+        ConnectedAccount account = repository.findById(accountId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.ACCOUNT_NOT_FOUND));
+        if (account.getOrganizationId() == null) {
+            if (!actorId.equals(account.getOwnerId())) {
+                throw new TrigridException(ErrorCode.ACCOUNT_NOT_FOUND);
+            }
+            return account;
+        }
+        if (!organizationAccessPort.isMember(actorId, account.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.ACCOUNT_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                actorId, account.getOrganizationId(), account.getOwnerId(), permission);
+        return account;
     }
 
     @Transactional(readOnly = true)

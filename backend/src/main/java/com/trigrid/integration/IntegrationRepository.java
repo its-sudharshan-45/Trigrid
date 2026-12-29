@@ -1,5 +1,6 @@
 package com.trigrid.integration;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,6 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface IntegrationRepository extends JpaRepository<Integration, UUID> {
 
     List<Integration> findByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
+
+    List<Integration> findByOrganizationIdInOrderByCreatedAtDesc(Collection<UUID> organizationIds);
 
     Optional<Integration> findByIdAndOwnerId(UUID id, UUID ownerId);
 
