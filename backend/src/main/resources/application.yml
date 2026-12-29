@@ -98,9 +98,15 @@ trigrid:
   schedule:
     tick-interval-ms: ${TRIGRID_SCHEDULE_TICK_INTERVAL_MS:30000}
     initial-delay-ms: ${TRIGRID_SCHEDULE_INITIAL_DELAY_MS:30000}
+  organization:
+    invitation-ttl-days: ${TRIGRID_INVITATION_TTL_DAYS:7}
   ai:
     api-key: ${TRIGRID_LLM_API_KEY:}
     model: ${TRIGRID_LLM_MODEL:}
+    base-url: ${TRIGRID_LLM_BASE_URL:https://api.openai.com/v1}
+    timeout-seconds: ${TRIGRID_LLM_TIMEOUT_SECONDS:30}
+    max-retries: ${TRIGRID_LLM_MAX_RETRIES:2}
+    requests-per-minute: ${TRIGRID_LLM_REQUESTS_PER_MINUTE:10}
   oauth:
     frontend-base-url: ${TRIGRID_FRONTEND_BASE_URL:}
     state-ttl-minutes: ${TRIGRID_OAUTH_STATE_TTL_MINUTES:10}

@@ -41,6 +41,6 @@ class SecretValidationConfigTest {
                         "dGVzdC1vbmx5LTM2LWJ5dGVzLWp3dC1zZWNyZXQta2V5LWZvci1jaS0wMQ==", 30, "trigrid"),
                 new TrigridProperties.EncryptionProperties(key, keyVersion),
                 new TrigridProperties.RateLimitProperties(false),
-                new TrigridProperties.AiProperties(null, null));
+                new TrigridProperties.AiProperties(null, null, null, null, null, null));
     }
 }
