@@ -6,7 +6,11 @@ import com.trigrid.execution.dto.ExecutionAttemptResponse;
 import com.trigrid.execution.dto.ExecutionPage;
 import com.trigrid.execution.dto.ExecutionSummaryResponse;
 import com.trigrid.execution.dto.ReliabilityStatsResponse;
+import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.execution.dto.StepAttemptResponse;
+import com.trigrid.workflow.Workflow;
+import com.trigrid.workflow.WorkflowRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -29,6 +33,20 @@ public class ReliabilityService {
     private final ExecutionLifecycleService lifecycleService;
     private final ExecutionJobQueue jobQueue;
 
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+    private WorkflowRepository workflowRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflowRepository(WorkflowRepository workflowRepository) {
+        this.workflowRepository = workflowRepository;
+    }
+
     public ReliabilityService(
             ExecutionRepository executionRepository,
             AttemptHistoryService attemptHistory,
@@ -42,7 +60,7 @@ public class ReliabilityService {
 
     @Transactional(readOnly = true)
     public List<ExecutionAttemptResponse> attempts(UUID ownerId, UUID executionId) {
-        requireOwned(ownerId, executionId);
+        requireAccessible(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
         return attemptHistory.executionAttempts(executionId).stream()
                 .map(a -> new ExecutionAttemptResponse(a.getId(), a.getExecutionId(), a.getAttemptNo(),
                         a.getTriggeredBy(), a.getStatus(), a.getErrorCode(), a.getErrorMessage(),
@@ -53,7 +71,7 @@ public class ReliabilityService {
 
     @Transactional(readOnly = true)
     public List<StepAttemptResponse> retries(UUID ownerId, UUID executionId) {
-        requireOwned(ownerId, executionId);
+        requireAccessible(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
         return attemptHistory.stepAttempts(executionId).stream()
                 .map(a -> new StepAttemptResponse(a.getId(), a.getExecutionId(), a.getStepId(), a.getNodeId(),
                         a.getAttemptNo(), a.getStatus(), a.getErrorCode(), a.getErrorMessage(),
@@ -102,7 +120,7 @@ public class ReliabilityService {
 
     @Transactional
     public Execution cancel(UUID ownerId, UUID executionId) {
-        requireOwned(ownerId, executionId);
+        requireAccessible(ownerId, executionId, OrganizationPermission.EXECUTE_WORKFLOWS);
         Execution result = lifecycleService.requestCancellation(executionId);
         log.info("execution cancel requested via API executionId={}", executionId);
         return result;
@@ -110,7 +128,7 @@ public class ReliabilityService {
 
     @Transactional
     public ExecutionLifecycleService.ExecutionCreation retry(UUID ownerId, UUID executionId) {
-        Execution original = requireOwned(ownerId, executionId);
+        Execution original = requireAccessible(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
         if (!original.getStatus().isTerminal()) {
             throw new TrigridException(ErrorCode.INVALID_STATE_TRANSITION,
                     "Only terminal executions can be manually retried.");
@@ -125,8 +143,30 @@ public class ReliabilityService {
         return creation;
     }
 
-    private Execution requireOwned(UUID ownerId, UUID executionId) {
-        return executionRepository.findOwnedById(executionId, ownerId)
+    private Execution requireAccessible(UUID actorId, UUID executionId, OrganizationPermission permission) {
+        if (organizationAccessPort == null || workflowRepository == null) {
+            return executionRepository.findOwnedById(executionId, actorId)
+                    .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        }
+        Execution execution = executionRepository.findById(executionId)
                 .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        Workflow workflow = workflowRepository.findByIdAndDeletedAtIsNull(execution.getWorkflowId())
+                .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        if (workflow.getOrganizationId() == null) {
+            if (!actorId.equals(workflow.getOwnerId())) {
+                throw new TrigridException(ErrorCode.EXECUTION_NOT_FOUND);
+            }
+            return execution;
+        }
+        if (!organizationAccessPort.isMember(actorId, workflow.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.EXECUTION_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                actorId, workflow.getOrganizationId(), workflow.getOwnerId(), permission);
+        return execution;
+    }
+
+    private Execution requireOwned(UUID ownerId, UUID executionId) {
+        return requireAccessible(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
     }
 }

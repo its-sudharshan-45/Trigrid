@@ -95,4 +95,10 @@ All design specifications live in [`docs/`](docs/):
 - [08 · Implementation Roadmap](docs/08_IMPLEMENTATION_ROADMAP.md)
 - [09 · Testing Strategy](docs/09_TESTING_STRATEGY.md)
 - [10 · Development Guidelines](docs/10_DEVELOPMENT_GUIDELINES.md)
+- [Phase 5 · Reliability](docs/PHASE5_RELIABILITY.md)
+- [Phase 6 · Advanced Workflows](docs/PHASE6_ADVANCED_WORKFLOWS.md)
+- [Phase 7 · External Integrations](docs/PHASE7_EXTERNAL_INTEGRATIONS.md)
+- [Phase 8 · OAuth Application Connectors](docs/PHASE8_OAUTH_APPLICATION_CONNECTORS.md)
+- [Phase 9 · AI Workflow Builder](docs/PHASE9_AI_WORKFLOW_BUILDER.md)
+- [Phase 10 · Team Collaboration & Organizations](docs/PHASE10_TEAM_COLLABORATION.md)
 

@@ -13,6 +13,8 @@ import {
   listExecutionRetries,
   retryExecution,
 } from '../api/executionApi';
+import { explainExecution } from '../../ai/api/aiApi';
+import type { AiDebugExplanation } from '../../ai/api/aiApi';
 import type { ExecutionAttempt, ExecutionDetail, ExecutionLog, StepAttempt } from '../api/executionApi';
 import { ExecutionStatusBadge, isTerminalExecutionStatus } from '../components/ExecutionStatusBadge';
 
@@ -50,6 +52,9 @@ export function ExecutionDetailPage() {
   const [attempts, setAttempts] = useState<ExecutionAttempt[]>([]);
   const [stepAttempts, setStepAttempts] = useState<StepAttempt[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [aiExplanation, setAiExplanation] = useState<AiDebugExplanation | null>(null);
+  const [aiExplaining, setAiExplaining] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [logs, setLogs] = useState<ExecutionLog[]>([]);
   const [levelFilter, setLevelFilter] = useState<ExecutionLog['level'] | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
@@ -136,6 +141,19 @@ export function ExecutionDetailPage() {
 
   function handleLevelChange(event: ChangeEvent<HTMLSelectElement>) {
     setLevelFilter(event.target.value as ExecutionLog['level'] | 'ALL');
+  }
+
+  async function handleExplain() {
+    if (!executionId || aiExplaining) return;
+    setAiExplaining(true);
+    setAiError(null);
+    try {
+      setAiExplanation(await explainExecution(executionId));
+    } catch (requestError: unknown) {
+      setAiError(extractApiError(requestError).message);
+    } finally {
+      setAiExplaining(false);
+    }
   }
 
   if (loading && detail === null) {
@@ -260,6 +278,59 @@ export function ExecutionDetailPage() {
           </p>
           {detail.errorMessage ? <p className="mt-1 text-sm">{detail.errorMessage}</p> : null}
         </Alert>
+      ) : null}
+
+      {detail.status === 'FAILED' ? (
+        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-white">AI explanation</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Explains this failure from sanitized logs and error metadata. Nothing is changed
+                or rerun automatically.
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => void handleExplain()} disabled={aiExplaining}>
+              {aiExplaining ? 'Explaining…' : aiExplanation === null ? 'Explain with AI' : 'Re-explain with AI'}
+            </Button>
+          </div>
+          {aiError !== null ? <Alert tone="error">{aiError}</Alert> : null}
+          {aiExplanation !== null ? (
+            <div className="space-y-3 text-sm">
+              {aiExplanation.summary ? <p className="text-slate-200">{aiExplanation.summary}</p> : null}
+              {(aiExplanation.confirmedCauses?.length ?? 0) > 0 ? (
+                <div>
+                  <p className="font-medium text-white">Confirmed causes</p>
+                  <ul className="mt-1 list-disc pl-5 text-slate-300">
+                    {aiExplanation.confirmedCauses?.map((cause) => <li key={cause}>{cause}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+              {(aiExplanation.possibleCauses?.length ?? 0) > 0 ? (
+                <div>
+                  <p className="font-medium text-white">Possible causes</p>
+                  <ul className="mt-1 list-disc pl-5 text-slate-300">
+                    {aiExplanation.possibleCauses?.map((cause) => <li key={cause}>{cause}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+              {(aiExplanation.suggestedActions?.length ?? 0) > 0 ? (
+                <div>
+                  <p className="font-medium text-white">Suggested actions</p>
+                  <ul className="mt-1 list-disc pl-5 text-slate-300">
+                    {aiExplanation.suggestedActions?.map((action) => <li key={action}>{action}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+              {aiExplanation.retryAdvice ? (
+                <p className="text-slate-300">
+                  <span className="font-medium text-white">Retry advice: </span>
+                  {aiExplanation.retryAdvice}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       <section className="space-y-3">

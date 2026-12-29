@@ -2,6 +2,7 @@ package com.trigrid.oauth;
 
 import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.TrigridException;
+import com.trigrid.common.port.OrganizationAccessPort;
 import com.trigrid.integration.CredentialEncryptionService;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +24,14 @@ public class OAuthCallbackService {
     private final ConnectedAccountRepository repository;
     private final CredentialEncryptionService encryption;
     private final Clock clock;
+
+    /** Phase 10: optional; stamps the initiating user's default organization on new accounts. */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
 
     public OAuthCallbackService(OAuthStateService stateService, OAuthProviderClient client,
                                 ConnectedAccountRepository repository, CredentialEncryptionService encryption,
@@ -64,6 +73,10 @@ public class OAuthCallbackService {
         String accessEnc = encryption.encryptWithAad(account.accessAad(), tokens.accessToken());
         String refreshEnc = tokens.refreshToken() == null ? null
                 : encryption.encryptWithAad(account.refreshAad(), tokens.refreshToken());
+        if (account.getOrganizationId() == null && organizationAccessPort != null) {
+            organizationAccessPort.defaultOrganizationIdOf(consumed.ownerId())
+                    .ifPresent(account::setOrganizationId);
+        }
         account.updateIdentity(identity.externalTeamId(), identity.displayName(), identity.email());
         account.applyTokens(accessEnc, refreshEnc, tokens.tokenType(), tokens.scopes(), expiresAt, now);
         ConnectedAccount saved = repository.saveAndFlush(account);

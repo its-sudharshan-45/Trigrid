@@ -5,6 +5,9 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.OrganizationContextHolder;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.util.SensitiveJsonMasker;
 import com.trigrid.execution.dto.ExecutionDetailResponse;
 import com.trigrid.execution.dto.ExecutionLogResponse;
@@ -54,6 +57,14 @@ public class ExecutionService {
     private final WorkflowVersionRepository workflowVersionRepository;
     private final SensitiveJsonMasker jsonMasker;
 
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
     public ExecutionService(
             ExecutionRepository executionRepository,
             ExecutionStepRepository executionStepRepository,
@@ -80,9 +91,10 @@ public class ExecutionService {
             int page,
             int size) {
         validatePage(page, size, from, to);
-        if (workflowId != null
-                && !workflowRepository.existsByIdAndOwnerIdAndDeletedAtIsNull(workflowId, ownerId)) {
-            throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+        if (workflowId != null) {
+            loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.READ_EXECUTIONS);
+        } else {
+            resolveActiveOrganization(ownerId, OrganizationPermission.READ_EXECUTIONS);
         }
         return listInternal(ownerId, workflowId, status, from, to, page, size);
     }
@@ -97,9 +109,7 @@ public class ExecutionService {
             int page,
             int size) {
         validatePage(page, size, from, to);
-        if (!workflowRepository.existsByIdAndOwnerIdAndDeletedAtIsNull(workflowId, ownerId)) {
-            throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
-        }
+        loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.READ_EXECUTIONS);
         return listInternal(ownerId, workflowId, status, from, to, page, size);
     }
 
@@ -115,8 +125,11 @@ public class ExecutionService {
                 page,
                 size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        java.util.Optional<UUID> activeOrg = resolveActiveOrganization(ownerId, OrganizationPermission.READ_EXECUTIONS);
+        java.util.Set<UUID> visibleOrgs = organizationAccessPort == null
+                ? java.util.Set.of() : organizationAccessPort.organizationIdsOf(ownerId);
         Page<Execution> result = executionRepository.findAll(
-                ownedExecutionSpecification(ownerId, workflowId, status, from, to), pageable);
+                ownedExecutionSpecification(ownerId, workflowId, status, from, to, activeOrg, visibleOrgs), pageable);
         List<ExecutionSummaryResponse> items = toSummaries(result.getContent(), ownerId);
         return new ExecutionPage<>(
                 items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -124,15 +137,15 @@ public class ExecutionService {
 
     @Transactional(readOnly = true)
     public ExecutionDetailResponse getDetail(UUID ownerId, UUID executionId) {
-        Execution execution = executionRepository
-                .findOwnedById(executionId, ownerId)
-                .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        Execution execution = loadAccessibleExecution(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
         Workflow workflow = workflowRepository
                 .findByIdAndOwnerIdAndDeletedAtIsNull(execution.getWorkflowId(), ownerId)
+                .or(() -> workflowRepository.findByIdAndDeletedAtIsNull(execution.getWorkflowId()))
                 .orElse(null);
         WorkflowVersion version = workflowVersionRepository
                 .findByIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
                         execution.getWorkflowVersionId(), ownerId)
+                .or(() -> workflowVersionRepository.findByIdAndWorkflowDeletedAtIsNull(execution.getWorkflowVersionId()))
                 .orElse(null);
         List<ExecutionStepResponse> steps = executionStepRepository
                 .findByExecutionIdOrderBySequenceNoAscIdAsc(executionId)
@@ -183,9 +196,7 @@ public class ExecutionService {
             }
             throw new ValidationException(violations);
         }
-        executionRepository
-                .findOwnedById(executionId, ownerId)
-                .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        loadAccessibleExecution(ownerId, executionId, OrganizationPermission.READ_EXECUTIONS);
         Page<ExecutionLog> logs = executionLogService.list(executionId, level, page, size);
         Map<UUID, String> stepNodeIds = new HashMap<>();
         for (ExecutionStep step :
@@ -227,6 +238,18 @@ public class ExecutionService {
         Map<UUID, WorkflowVersion> versions = new HashMap<>();
         for (WorkflowVersion version : workflowVersionRepository.findOwnedByIds(versionIds, ownerId)) {
             versions.put(version.getId(), version);
+        }
+        if (organizationAccessPort != null) {
+            for (UUID wid : workflowIds) {
+                workflows.computeIfAbsent(wid,
+                        id -> workflowRepository.findByIdAndDeletedAtIsNull(id).orElse(null));
+            }
+            workflows.values().removeIf(java.util.Objects::isNull);
+            for (UUID vid : versionIds) {
+                versions.computeIfAbsent(vid,
+                        id -> workflowVersionRepository.findByIdAndWorkflowDeletedAtIsNull(id).orElse(null));
+            }
+            versions.values().removeIf(java.util.Objects::isNull);
         }
         return executions.stream()
                 .map(execution -> {
@@ -317,22 +340,108 @@ public class ExecutionService {
         }
     }
 
+    // ---------- Phase 10 organization access ----------
+
+    private java.util.Optional<UUID> resolveActiveOrganization(UUID actorId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return java.util.Optional.empty();
+        }
+        return organizationAccessPort.resolveOrganizationWithPermission(
+                actorId, OrganizationContextHolder.get(), permission);
+    }
+
+    private Workflow loadAccessibleWorkflow(UUID actorId, UUID workflowId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return workflowRepository.findByIdAndOwnerIdAndDeletedAtIsNull(workflowId, actorId)
+                    .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        }
+        Workflow workflow = workflowRepository.findByIdAndDeletedAtIsNull(workflowId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        if (workflow.getOrganizationId() == null) {
+            if (!actorId.equals(workflow.getOwnerId())) {
+                throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+            }
+            return workflow;
+        }
+        if (!organizationAccessPort.isMember(actorId, workflow.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                actorId, workflow.getOrganizationId(), workflow.getOwnerId(), permission);
+        return workflow;
+    }
+
+    private Execution loadAccessibleExecution(UUID actorId, UUID executionId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return executionRepository.findOwnedById(executionId, actorId)
+                    .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        }
+        Execution execution = executionRepository.findById(executionId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.EXECUTION_NOT_FOUND));
+        try {
+            loadAccessibleWorkflow(actorId, execution.getWorkflowId(), permission);
+        } catch (TrigridException ex) {
+            // Execution-scoped calls hide existence as EXECUTION_NOT_FOUND (Phase 1-9 contract);
+            // permission failures (403) for members still propagate.
+            if (ex.errorCode() == ErrorCode.WORKFLOW_NOT_FOUND) {
+                throw new TrigridException(ErrorCode.EXECUTION_NOT_FOUND);
+            }
+            throw ex;
+        }
+        return execution;
+    }
+
+    /** Phase 10: organization of an execution's workflow (null for legacy), after access check. */
+    @Transactional(readOnly = true)
+    public UUID organizationIdOfExecution(UUID actorId, UUID executionId) {
+        Execution execution = loadAccessibleExecution(actorId, executionId, OrganizationPermission.READ_EXECUTIONS);
+        return workflowRepository.findByIdAndDeletedAtIsNull(execution.getWorkflowId())
+                .map(Workflow::getOrganizationId).orElse(null);
+    }
+
     private static Specification<Execution> ownedExecutionSpecification(
             UUID ownerId,
             UUID workflowId,
             ExecutionStatus status,
             Instant from,
             Instant to) {
+        return ownedExecutionSpecification(ownerId, workflowId, status, from, to, java.util.Optional.empty(), java.util.Set.of());
+    }
+
+    private static Specification<Execution> ownedExecutionSpecification(
+            UUID ownerId,
+            UUID workflowId,
+            ExecutionStatus status,
+            Instant from,
+            Instant to,
+            java.util.Optional<UUID> activeOrganizationId,
+            java.util.Set<UUID> visibleOrganizationIds) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             Subquery<UUID> ownedWorkflow = query.subquery(UUID.class);
             Root<Workflow> workflowRoot = ownedWorkflow.from(Workflow.class);
-            ownedWorkflow
-                    .select(workflowRoot.get("id"))
-                    .where(
-                            cb.equal(workflowRoot.get("id"), root.get("workflowId")),
-                            cb.equal(workflowRoot.get("ownerId"), ownerId),
-                            cb.isNull(workflowRoot.get("deletedAt")));
+            ownedWorkflow.select(workflowRoot.get("id"));
+            if (activeOrganizationId.isPresent()) {
+                ownedWorkflow.where(
+                        cb.equal(workflowRoot.get("id"), root.get("workflowId")),
+                        cb.isNull(workflowRoot.get("deletedAt")),
+                        cb.or(
+                                cb.equal(workflowRoot.get("organizationId"), activeOrganizationId.get()),
+                                cb.and(cb.isNull(workflowRoot.get("organizationId")),
+                                        cb.equal(workflowRoot.get("ownerId"), ownerId))));
+            } else if (visibleOrganizationIds != null && !visibleOrganizationIds.isEmpty()) {
+                ownedWorkflow.where(
+                        cb.equal(workflowRoot.get("id"), root.get("workflowId")),
+                        cb.isNull(workflowRoot.get("deletedAt")),
+                        cb.or(
+                                cb.equal(workflowRoot.get("ownerId"), ownerId),
+                                workflowRoot.get("organizationId").in(visibleOrganizationIds)));
+            } else {
+                ownedWorkflow.where(
+                        cb.equal(workflowRoot.get("id"), root.get("workflowId")),
+                        cb.equal(workflowRoot.get("ownerId"), ownerId),
+                        cb.isNull(workflowRoot.get("deletedAt")));
+            }
             predicates.add(cb.exists(ownedWorkflow));
             if (workflowId != null) {
                 predicates.add(cb.equal(root.get("workflowId"), workflowId));

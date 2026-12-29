@@ -167,6 +167,6 @@ class JwtServiceTest {
                 new JwtProperties(secret, ttlMinutes, issuer),
                 new EncryptionProperties("", 1),
                 new RateLimitProperties(true),
-                new AiProperties("", ""));
+                new AiProperties("", "", null, null, null, null));
     }
 }

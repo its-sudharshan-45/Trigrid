@@ -24,6 +24,11 @@ public interface WorkflowRepository
 
     Optional<Workflow> findByIdAndOwnerIdAndDeletedAtIsNull(UUID id, UUID ownerId);
 
+    /** Phase 10: unscoped-by-owner lookup; callers MUST verify organization/owner access. */
+    Optional<Workflow> findByIdAndDeletedAtIsNull(UUID id);
+
+    List<Workflow> findByOrganizationIdInAndDeletedAtIsNull(Collection<UUID> organizationIds);
+
     Page<Workflow> findByOwnerIdAndDeletedAtIsNull(UUID ownerId, Pageable pageable);
 
     Page<Workflow> findByOwnerIdAndStatusAndDeletedAtIsNull(

@@ -5,6 +5,7 @@ import com.trigrid.auth.JwtService.ParsedJwt;
 import com.trigrid.auth.JwtValidationException;
 import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.security.AuthenticatedUser;
+import com.trigrid.common.security.OrganizationContextHolder;
 import com.trigrid.user.UserAccountView;
 import com.trigrid.user.UserService;
 import jakarta.servlet.FilterChain;
@@ -76,9 +77,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
-            filterChain.doFilter(request, response);
+            // Phase 10: copy the (non-secret) active organization header; membership
+            // is re-verified by backend services on every operation.
+            OrganizationContextHolder.set(parseOrganizationHeader(request));
+            try {
+                filterChain.doFilter(request, response);
+            } finally {
+                OrganizationContextHolder.clear();
+            }
         } catch (JwtValidationException ex) {
             reject(response, ex.errorCode());
+        }
+    }
+
+    private static java.util.UUID parseOrganizationHeader(HttpServletRequest request) {
+        String raw = request.getHeader("X-Organization-Id");
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return java.util.UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            // Invalid header values are ignored here; services resolve to the
+            // default organization. Membership failures surface as 404s there.
+            return null;
         }
     }
 

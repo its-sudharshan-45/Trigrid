@@ -34,6 +34,9 @@ public class ConnectedAccount {
     @Column(name = "owner_id", nullable = false, updatable = false)
     private UUID ownerId;
 
+    @Column(name = "organization_id")
+    private UUID organizationId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "provider", nullable = false, length = 30)
     private OAuthProvider provider;
@@ -102,6 +105,8 @@ public class ConnectedAccount {
     @PreUpdate
     void onUpdate() { updatedAt = Instant.now(); }
 
+    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
+
     /** AAD context for access-token ciphertext. */
     public String accessAad() { return "oauth-account:" + id + ":" + ownerId + ":access"; }
     public String refreshAad() { return "oauth-account:" + id + ":" + ownerId + ":refresh"; }
@@ -135,6 +140,7 @@ public class ConnectedAccount {
 
     public UUID getId() { return id; }
     public UUID getOwnerId() { return ownerId; }
+    public UUID getOrganizationId() { return organizationId; }
     public OAuthProvider getProvider() { return provider; }
     public String getExternalAccountId() { return externalAccountId; }
     public String getExternalTeamId() { return externalTeamId; }

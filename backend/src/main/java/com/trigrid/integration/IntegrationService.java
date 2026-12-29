@@ -6,6 +6,9 @@ import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
 import com.trigrid.common.port.IntegrationOwnershipPort;
+import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.OrganizationContextHolder;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.port.IntegrationUsagePort;
 import com.trigrid.common.port.OutboundHttpTestPort;
 import com.trigrid.integration.IntegrationConfigValidator.ValidatedConfig;
@@ -54,6 +57,14 @@ public class IntegrationService implements IntegrationOwnershipPort {
     private final IntegrationRequestRecorder recorder;
     private final Map<String, IntegrationAuthenticator> authenticators;
 
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
     public IntegrationService(
             IntegrationRepository integrationRepository,
             CredentialRepository credentialRepository,
@@ -86,21 +97,51 @@ public class IntegrationService implements IntegrationOwnershipPort {
     @Override
     @Transactional(readOnly = true)
     public boolean isOwnedBy(UUID integrationId, UUID ownerId) {
-        return integrationId != null
-                && ownerId != null
-                && integrationRepository.existsByIdAndOwnerId(integrationId, ownerId);
+        if (integrationId == null || ownerId == null) {
+            return false;
+        }
+        if (integrationRepository.existsByIdAndOwnerId(integrationId, ownerId)) {
+            return true;
+        }
+        if (organizationAccessPort == null) {
+            return false;
+        }
+        return integrationRepository.findById(integrationId)
+                .map(i -> i.getOrganizationId() != null
+                        && organizationAccessPort.canRead(ownerId, i.getOrganizationId(), i.getOwnerId()))
+                .orElse(false);
     }
 
     @Transactional(readOnly = true)
     public List<IntegrationResponse> list(UUID ownerId) {
-        return integrationRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId).stream()
+        if (organizationAccessPort == null) {
+            return integrationRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId).stream()
+                    .map(this::toResponse)
+                    .toList();
+        }
+        java.util.Optional<UUID> activeOrg = organizationAccessPort.resolveOrganizationWithPermission(
+                ownerId, OrganizationContextHolder.get(), OrganizationPermission.READ_INTEGRATIONS);
+        java.util.Map<UUID, Integration> byId = new java.util.LinkedHashMap<>();
+        integrationRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId).forEach(i -> byId.put(i.getId(), i));
+        java.util.Set<UUID> orgIds = organizationAccessPort.organizationIdsOf(ownerId);
+        if (!orgIds.isEmpty()) {
+            integrationRepository.findByOrganizationIdInOrderByCreatedAtDesc(orgIds)
+                    .forEach(i -> byId.put(i.getId(), i));
+        }
+        return byId.values().stream()
+                .filter(i -> activeOrg.isEmpty()
+                        || i.getOrganizationId() == null && i.getOwnerId().equals(ownerId)
+                        || activeOrg.get().equals(i.getOrganizationId()))
+                .sorted(java.util.Comparator.comparing(
+                        Integration::getCreatedAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public IntegrationResponse get(UUID ownerId, UUID integrationId) {
-        return toResponse(loadOwned(ownerId, integrationId));
+        return toResponse(loadAccessible(ownerId, integrationId, OrganizationPermission.READ_INTEGRATIONS));
     }
 
     @Transactional
@@ -112,12 +153,14 @@ public class IntegrationService implements IntegrationOwnershipPort {
         if (integrationRepository.existsByOwnerIdAndNameIgnoreCase(ownerId, name)) {
             throw new TrigridException(ErrorCode.INTEGRATION_NAME_TAKEN);
         }
+        java.util.UUID organizationId = resolveOrganizationForWrite(ownerId).orElse(null);
         Credential credential = null;
         if (validated.credentialType() != null) {
-            credential = credentialService.create(ownerId, validated.credentialType(), secret);
+            credential = credentialService.create(ownerId, organizationId, validated.credentialType(), secret);
         }
         Integration integration = new Integration(
                 ownerId,
+                organizationId,
                 name,
                 request.type(),
                 validated.config(),
@@ -137,7 +180,7 @@ public class IntegrationService implements IntegrationOwnershipPort {
     @Transactional
     public IntegrationResponse update(UUID ownerId, UUID integrationId, UpdateIntegrationRequest request) {
         Objects.requireNonNull(request, "request");
-        Integration integration = loadOwned(ownerId, integrationId);
+        Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         String name = validateName(request.name());
         ValidatedConfig validated = IntegrationConfigValidator.validate(request.type(), request.config());
         String secret = validateSecret(
@@ -149,18 +192,18 @@ public class IntegrationService implements IntegrationOwnershipPort {
         UUID credentialId = integration.getCredentialId();
         if (validated.credentialType() == null) {
             if (credentialId != null) {
-                Credential stale = credentialService.findOwned(ownerId, credentialId).orElse(null);
+                Credential stale = credentialRepository.findById(credentialId).orElse(null);
                 if (stale != null) {
                     credentialService.delete(stale);
                 }
             }
             credentialId = null;
         } else if (credentialId == null) {
-            Credential created = credentialService.create(ownerId, validated.credentialType(), secret);
+            Credential created = credentialService.create(
+                    integration.getOwnerId(), integration.getOrganizationId(), validated.credentialType(), secret);
             credentialId = created.getId();
         } else {
-            Credential existing = credentialService
-                    .findOwned(ownerId, credentialId)
+            Credential existing = credentialRepository.findById(credentialId)
                     .orElseThrow(() -> new IllegalStateException("Integration credential is missing."));
             credentialService.update(existing, validated.credentialType(), secret);
         }
@@ -179,7 +222,7 @@ public class IntegrationService implements IntegrationOwnershipPort {
 
     @Transactional
     public IntegrationResponse activate(UUID ownerId, UUID integrationId) {
-        Integration integration = loadOwned(ownerId, integrationId);
+        Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         integration.updateStatus(IntegrationStatus.ACTIVE);
         Integration saved = integrationRepository.saveAndFlush(integration);
         log.info("Integration activated integrationId={} ownerId={}", integrationId, ownerId);
@@ -188,7 +231,7 @@ public class IntegrationService implements IntegrationOwnershipPort {
 
     @Transactional
     public IntegrationResponse deactivate(UUID ownerId, UUID integrationId) {
-        Integration integration = loadOwned(ownerId, integrationId);
+        Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         integration.updateStatus(IntegrationStatus.DISABLED);
         Integration saved = integrationRepository.saveAndFlush(integration);
         log.info("Integration deactivated integrationId={} ownerId={}", integrationId, ownerId);
@@ -202,7 +245,7 @@ public class IntegrationService implements IntegrationOwnershipPort {
      */
     @Transactional
     public IntegrationTestResponse test(UUID ownerId, UUID integrationId) {
-        Integration integration = loadOwned(ownerId, integrationId);
+        Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         Instant now = Instant.now();
         OutboundHttpTestPort.TestResult result;
         String url = null;
@@ -276,7 +319,7 @@ public class IntegrationService implements IntegrationOwnershipPort {
         }
         String header = textOrDefault(config.get("apiKeyHeader"), "X-API-Key");
         authenticator.apply(
-                () -> credentialService.decrypt(ownerId, integration.getCredentialId()), header, headers);
+                () -> credentialService.decrypt(integration.getOwnerId(), integration.getCredentialId()), header, headers);
     }
 
     @Transactional
@@ -284,12 +327,12 @@ public class IntegrationService implements IntegrationOwnershipPort {
         if (usagePort != null && usagePort.isUsedByActiveWorkflow(integrationId, ownerId)) {
             throw new TrigridException(ErrorCode.INTEGRATION_IN_USE);
         }
-        Integration integration = loadOwned(ownerId, integrationId);
+        Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         UUID credentialId = integration.getCredentialId();
         integrationRepository.delete(integration);
         integrationRepository.flush();
         if (credentialId != null) {
-            credentialRepository.findByIdAndOwnerId(credentialId, ownerId).ifPresent(credentialService::delete);
+            credentialRepository.findById(credentialId).ifPresent(credentialService::delete);
         }
         log.info("Integration deleted integrationId={} ownerId={}", integrationId, ownerId);
     }
@@ -330,6 +373,34 @@ public class IntegrationService implements IntegrationOwnershipPort {
     private static String textOrDefault(JsonNode node, String fallback) {
         String text = textOrNull(node);
         return text == null ? fallback : text;
+    }
+
+    private java.util.Optional<UUID> resolveOrganizationForWrite(UUID userId) {
+        if (organizationAccessPort == null) {
+            return java.util.Optional.empty();
+        }
+        return organizationAccessPort.resolveOrganizationWithPermission(
+                userId, OrganizationContextHolder.get(), OrganizationPermission.MANAGE_INTEGRATIONS);
+    }
+
+    private Integration loadAccessible(UUID actorId, UUID integrationId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return loadOwned(actorId, integrationId);
+        }
+        Integration integration = integrationRepository.findById(integrationId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.INTEGRATION_NOT_FOUND));
+        if (integration.getOrganizationId() == null) {
+            if (!actorId.equals(integration.getOwnerId())) {
+                throw new TrigridException(ErrorCode.INTEGRATION_NOT_FOUND);
+            }
+            return integration;
+        }
+        if (!organizationAccessPort.isMember(actorId, integration.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.INTEGRATION_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                actorId, integration.getOrganizationId(), integration.getOwnerId(), permission);
+        return integration;
     }
 
     private Integration loadOwned(UUID ownerId, UUID integrationId) {

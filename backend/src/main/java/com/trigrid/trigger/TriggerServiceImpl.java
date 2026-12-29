@@ -5,6 +5,8 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.execution.Execution;
 import com.trigrid.execution.ExecutionJob;
 import com.trigrid.execution.ExecutionJobQueue;
@@ -41,6 +43,14 @@ public class TriggerServiceImpl implements TriggerService {
     private final WorkflowValidator workflowValidator;
     private final ExecutionLifecycleService lifecycleService;
     private final ExecutionJobQueue jobQueue;
+
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
 
     public TriggerServiceImpl(
             WorkflowRepository workflowRepository,
@@ -85,18 +95,24 @@ public class TriggerServiceImpl implements TriggerService {
             throw new ValidationException(List.of(
                     new FieldViolation("version", "must be at least 1")));
         }
-        Workflow workflow = workflowRepository
-                .findByIdAndOwnerIdAndDeletedAtIsNull(request.workflowId(), request.userId())
-                .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        Workflow workflow = loadAccessibleForManualRun(request.workflowId(), request.userId());
 
         int versionNumber = request.version() != null ? request.version() : workflow.getLatestVersion();
         WorkflowVersion version = workflowVersionRepository
                 .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
                         workflow.getId(), versionNumber, request.userId())
+                .or(() -> workflowVersionRepository
+                        .findByWorkflowIdAndVersionNumberAndWorkflowDeletedAtIsNull(workflow.getId(), versionNumber))
                 .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
 
+        // Runtime references (integrations/accounts) resolve against the workflow owner,
+        // exactly like the execution engine; actors only need EXECUTE permission.
+        // Legacy runs validate as the actor (the owner, enforced above).
+        UUID validationOwnerId = organizationAccessPort != null && workflow.getOrganizationId() != null
+                ? workflow.getOwnerId()
+                : request.userId();
         ValidationResult validation =
-                workflowValidator.validate(version.getDefinition(), request.userId(), true);
+                workflowValidator.validate(version.getDefinition(), validationOwnerId, true);
         if (!validation.valid()) {
             List<WorkflowValidationDetail> details = validation.errors().stream()
                     .map(error -> new WorkflowValidationDetail(
@@ -109,6 +125,27 @@ public class TriggerServiceImpl implements TriggerService {
         return createAndEnqueue(
                 workflow.getId(), version.getId(), ExecutionTriggerType.MANUAL, payload,
                 request.idempotencyKey());
+    }
+
+    private Workflow loadAccessibleForManualRun(UUID workflowId, UUID actorId) {
+        if (organizationAccessPort == null) {
+            return workflowRepository.findByIdAndOwnerIdAndDeletedAtIsNull(workflowId, actorId)
+                    .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        }
+        Workflow workflow = workflowRepository.findByIdAndDeletedAtIsNull(workflowId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        if (workflow.getOrganizationId() == null) {
+            if (!actorId.equals(workflow.getOwnerId())) {
+                throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+            }
+            return workflow;
+        }
+        if (!organizationAccessPort.isMember(actorId, workflow.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                actorId, workflow.getOrganizationId(), workflow.getOwnerId(), OrganizationPermission.EXECUTE_WORKFLOWS);
+        return workflow;
     }
 
     private ExecutionCreationResult fireActive(

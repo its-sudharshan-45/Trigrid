@@ -3,7 +3,10 @@ package com.trigrid.connector;
 import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.response.ApiResponse;
+import com.trigrid.common.port.OrganizationAccessPort;
 import com.trigrid.common.security.AuthenticatedUser;
+import com.trigrid.common.security.OrganizationContextHolder;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.config.OpenApiConfig;
 import com.trigrid.connector.dto.AuthorizeResponse;
 import com.trigrid.connector.dto.ConnectedAccountResponse;
@@ -40,6 +43,21 @@ public class ConnectorController {
         this.flowService = flowService;
     }
 
+    /** Phase 10: optional; null in unit tests = legacy behavior. */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
+    private void requireManageConnectedAccounts(UUID actorId) {
+        if (organizationAccessPort != null) {
+            organizationAccessPort.resolveOrganizationWithPermission(
+                    actorId, OrganizationContextHolder.get(), OrganizationPermission.MANAGE_CONNECTED_ACCOUNTS);
+        }
+    }
+
     @GetMapping("/api/connectors")
     public ApiResponse<List<ConnectorDirectoryResponse>> directory(
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -52,6 +70,7 @@ public class ConnectorController {
     @PostMapping("/api/connectors/{provider}/authorize")
     public ApiResponse<AuthorizeResponse> authorize(
             @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable String provider) {
+        requireManageConnectedAccounts(currentUser.id());
         OAuthProvider parsed = parseProvider(provider);
         return ApiResponse.ok(AuthorizeResponse.from(flowService.authorize(currentUser.id(), parsed)));
     }
@@ -81,6 +100,7 @@ public class ConnectorController {
     @PostMapping("/api/connected-accounts/{id}/reconnect")
     public ApiResponse<AuthorizeResponse> reconnect(
             @AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
+        requireManageConnectedAccounts(currentUser.id());
         ConnectedAccountResponse account = accountService.get(currentUser.id(), id);
         OAuthProvider provider = parseProvider(account.provider());
         return ApiResponse.ok(AuthorizeResponse.from(flowService.authorize(currentUser.id(), provider)));

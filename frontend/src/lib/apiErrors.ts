@@ -51,6 +51,15 @@ const FRIENDLY_MESSAGES: Record<string, string> = {
   MALFORMED_JSON: 'The request body is not valid JSON.',
   INVALID_STATE_TRANSITION: 'This action is not allowed in the workflow’s current state.',
   NETWORK_ERROR: 'Unable to reach the server. Check your connection and try again.',
+  ORGANIZATION_NOT_FOUND: 'This organization could not be found.',
+  ORGANIZATION_MEMBER_NOT_FOUND: 'This member could not be found.',
+  MEMBER_ALREADY_EXISTS: 'This user is already a member of the organization.',
+  INVITATION_NOT_FOUND: 'This invitation could not be found.',
+  INVITATION_INVALID: 'This invitation link is invalid or has already been used.',
+  INVITATION_EXPIRED: 'This invitation has expired. Ask for a new invitation.',
+  INVITATION_ALREADY_EXISTS: 'A pending invitation already exists for this email.',
+  INVITATION_EMAIL_MISMATCH: 'This invitation was sent to a different email address.',
+  INVITATION_NOT_PENDING: 'This invitation is no longer pending.',
   UNEXPECTED_ERROR: 'Something went wrong. Please try again.',
 };
 

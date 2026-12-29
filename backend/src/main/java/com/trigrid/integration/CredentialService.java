@@ -27,8 +27,14 @@ public class CredentialService {
 
     @Transactional
     public Credential create(UUID ownerId, CredentialType type, String secret) {
+        return create(ownerId, null, type, secret);
+    }
+
+    /** Phase 10: create a credential tied to an organization (secrets stay encrypted, AAD by credential id). */
+    @Transactional
+    public Credential create(UUID ownerId, UUID organizationId, CredentialType type, String secret) {
         Credential placeholder = new Credential(
-                ownerId, "credential-" + UUID.randomUUID(), type, "");
+                ownerId, organizationId, "credential-" + UUID.randomUUID(), type, "");
         Credential saved = credentialRepository.saveAndFlush(placeholder);
         String encrypted = encryptionService.encrypt(saved.getId(), ownerId, secret);
         saved.updateEncryptedSecret(encrypted, encryptionService.currentKeyVersion());

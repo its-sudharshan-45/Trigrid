@@ -766,42 +766,37 @@ Secrets are **write-only**. They are never returned.
 
 ---
 
-## 10. AI Endpoint
+## 10. AI Endpoints (Phase 9)
 
-### 10.1 Generate Workflow Draft
+All AI endpoints require a JWT, are owner-scoped, and are rate-limited per user
+(`TRIGRID_LLM_REQUESTS_PER_MINUTE`, default 10/min). When no LLM provider is
+configured they return `503 AI_NOT_CONFIGURED` (validation still returns the
+deterministic report). See [PHASE9_AI_WORKFLOW_BUILDER.md](PHASE9_AI_WORKFLOW_BUILDER.md)
+for architecture and security details.
 
-`POST /api/ai/generate` · **Auth required** · rate-limited
+| Method & path | Purpose |
+|---|---|
+| `GET /api/ai/status` | `{configured, model}` — whether AI features are enabled |
+| `POST /api/ai/workflows/generate` | Natural-language prompt → sanitized draft + deterministic validation + missing credentials. Draft only: nothing is saved, activated, or executed |
+| `POST /api/ai/workflows/validate` | Full deterministic validation (authoritative) plus best-effort AI node-configuration suggestions |
+| `POST /api/ai/workflows/suggest-connections` | AI connection suggestions filtered by deterministic graph rules (accepted + rejected with reasons) |
+| `POST /api/ai/workflows/approve` | **Explicit human approval**: stores the reviewed definition as an inactive draft via the existing workflow service (`201`). Never activates or runs it |
+| `POST /api/ai/executions/{executionId}/explain` | AI explanation of a failed execution from sanitized logs/error metadata (separates confirmed vs possible causes); never modifies or reruns the execution |
 
-**Request**
-```json
-{ "prompt": "Whenever a new customer registers, send a welcome email and save their details." }
-```
+**Generate request:** `{ "prompt": "...", "existingDefinition": { ... }? }` (prompt ≤ 4000 chars;
+`existingDefinition` enables revise/regenerate).
 
-**Response `200 OK`**
-```json
-{
-  "success": true,
-  "data": {
-    "draft": {
-      "name": "New customer welcome",
-      "description": "Sends a welcome email and stores customer details",
-      "definition": { "schemaVersion": 1, "nodes": [], "edges": [] }
-    },
-    "validation": { "valid": true, "errors": [], "warnings": [
-      { "nodeId": "email_1", "message": "Select an SMTP integration before activating." }
-    ] },
-    "explanation": "Uses a webhook trigger, then sends an email and writes a record."
-  },
-  "timestamp": "..."
-}
-```
+**Generate response data:** `{ name, description, definition, validation: {valid, errors[], nodeSuggestions[], aiConfigured}, missingCredentials[], unsupportedRequirements[], assumptions[], nodeSuggestions[] }`.
 
 **Behavior rules**
-- The draft is **not saved** and **not active**. The user saves it from the editor.
-- Output is parsed and validated by the same validator as manual workflows.
-- Integration IDs and secrets are never invented by the AI; they are left for the user to select.
+- The generated draft is **not saved** and **not active**. Saving requires the explicit approve call.
+- Output is sanitized (supported types/fields only, only the caller's own resource IDs, secrets masked)
+  and validated by the same full validator as manual workflow activation; its errors are authoritative.
+- Integration/connected-account IDs and secrets are never invented by the AI; missing ones are reported
+  in `missingCredentials` for the user to configure.
+- Prompts and execution context sent to the provider contain no tokens, credentials, or step payloads.
 
-**Errors:** `400 VALIDATION_FAILED` (empty or too-long prompt), `422 AI_DRAFT_INVALID`, `429 RATE_LIMITED`, `502 AI_PROVIDER_ERROR`
+**Errors:** `400 VALIDATION_FAILED` (empty or too-long prompt), `404 EXECUTION_NOT_FOUND` (explain, other users' executions), `422 AI_DRAFT_INVALID`, `429 RATE_LIMITED`, `502 AI_PROVIDER_ERROR`, `503 AI_NOT_CONFIGURED`
 
 ---
 
@@ -861,6 +856,7 @@ Secrets are **write-only**. They are never returned.
 | `RATE_LIMITED` | 429 | Too many requests |
 | `AI_DRAFT_INVALID` | 422 | AI output failed validation and could not be repaired |
 | `AI_PROVIDER_ERROR` | 502 | LLM provider failure |
+| `AI_NOT_CONFIGURED` | 503 | No LLM provider configured (`TRIGRID_LLM_API_KEY`/`TRIGRID_LLM_MODEL` unset) |
 | `INTERNAL_ERROR` | 500 | Unexpected error (use `traceId` to investigate) |
 
 **Workflow validation `details` item codes:** `MISSING_FIELD`, `UNKNOWN_NODE_TYPE`, `NO_TRIGGER`, `MULTIPLE_TRIGGERS`, `UNREACHABLE_NODE`, `CYCLE_DETECTED`, `INVALID_EDGE`, `MULTIPLE_INCOMING_EDGES`, `INVALID_EXPRESSION`, `INTEGRATION_NOT_OWNED`, `INVALID_CONFIG`.
@@ -977,7 +973,12 @@ X-RateLimit-Remaining: 0
 | GET/POST | `/api/integrations` | ✅ | MVP |
 | GET/PUT/DELETE | `/api/integrations/{id}` | ✅ | MVP |
 | POST | `/api/integrations/{id}/test` | ✅ | ADV |
-| POST | `/api/ai/generate` | ✅ | ADV |
+| GET | `/api/ai/status` | ✅ | ADV |
+| POST | `/api/ai/workflows/generate` | ✅ | ADV |
+| POST | `/api/ai/workflows/validate` | ✅ | ADV |
+| POST | `/api/ai/workflows/suggest-connections` | ✅ | ADV |
+| POST | `/api/ai/workflows/approve` | ✅ | ADV |
+| POST | `/api/ai/executions/{id}/explain` | ✅ | ADV |
 
 > Also publish an OpenAPI 3 specification (springdoc) at `/v3/api-docs` with Swagger UI at `/swagger-ui.html` in non-production profiles. The frontend generates its **TypeScript API types** from this specification (for example with `openapi-typescript`), and CI fails if the generated types are out of date.
 
