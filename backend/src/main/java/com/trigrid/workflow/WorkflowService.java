@@ -5,7 +5,10 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.OrganizationAccessPort;
 import com.trigrid.common.port.WebhookSecretPort;
+import com.trigrid.common.security.OrganizationContextHolder;
+import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.workflow.WorkflowValidator.ValidationError;
 import com.trigrid.workflow.WorkflowValidator.ValidationResult;
 import com.trigrid.workflow.dto.ActivateWorkflowRequest;
@@ -77,6 +80,14 @@ public class WorkflowService {
     private final WebhookSecretPort webhookSecretPort;
     private final WebhookTokenService webhookTokenService;
 
+    /** Phase 10: optional in unit tests (null = legacy owner-only behavior). */
+    private OrganizationAccessPort organizationAccessPort;
+
+    @Autowired(required = false)
+    public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
+        this.organizationAccessPort = organizationAccessPort;
+    }
+
     public WorkflowService(
             WorkflowRepository workflowRepository,
             WorkflowVersionRepository workflowVersionRepository,
@@ -129,7 +140,7 @@ public class WorkflowService {
             throw new TrigridException(ErrorCode.WORKFLOW_NAME_TAKEN);
         }
 
-        Workflow workflow = new Workflow(ownerId, name, description);
+        Workflow workflow = new Workflow(ownerId, resolveOrganizationForWrite(ownerId).orElse(null), name, description);
         WorkflowVersion initialVersion = new WorkflowVersion(workflow, 1, definitionJson, null, ownerId);
         workflow.addVersion(initialVersion);
         Optional<WorkflowTriggerManager.IssuedWebhook> issuedWebhook =
@@ -165,7 +176,7 @@ public class WorkflowService {
         Objects.requireNonNull(workflowId, "workflowId");
         Objects.requireNonNull(request, "request");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
 
         String name = request.name() == null ? "" : request.name().trim();
         String description = request.description();
@@ -250,7 +261,7 @@ public class WorkflowService {
 
     @Transactional(readOnly = true)
     public WorkflowResponse get(UUID ownerId, UUID workflowId) {
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.READ_WORKFLOWS);
         WorkflowVersion version = resolveSelectedVersion(workflow, ownerId);
         WorkflowDefinition definition = readDefinition(workflow, version);
         WorkflowTriggerType triggerType = deriveTriggerType(version.getDefinition());
@@ -280,13 +291,11 @@ public class WorkflowService {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(workflowId, "workflowId");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         int versionNumber = request == null || request.version() == null
                 ? workflow.getLatestVersion()
                 : request.version();
-        WorkflowVersion version = workflowVersionRepository
-                .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
-                        workflowId, versionNumber, ownerId)
+        WorkflowVersion version = findAccessibleVersion(workflowId, versionNumber, ownerId)
                 .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
         ValidationResult validation = workflowValidator.validate(version.getDefinition(), ownerId, true);
         if (!validation.valid()) {
@@ -331,7 +340,7 @@ public class WorkflowService {
 
     @Transactional
     public RotateWebhookTokenResponse rotateWebhookToken(UUID ownerId, UUID workflowId) {
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         WorkflowTrigger trigger = webhookTrigger(workflow);
         if (trigger == null || webhookTokenService == null) {
             throw new TrigridException(ErrorCode.WEBHOOK_NOT_FOUND);
@@ -345,7 +354,7 @@ public class WorkflowService {
 
     @Transactional
     public RotateWebhookSecretResponse rotateWebhookSecret(UUID ownerId, UUID workflowId) {
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         WorkflowTrigger trigger = webhookTrigger(workflow);
         if (trigger == null || trigger.getWebhookTokenHash() == null || webhookSecretPort == null) {
             throw new TrigridException(ErrorCode.WEBHOOK_NOT_FOUND);
@@ -370,10 +379,8 @@ public class WorkflowService {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(workflowId, "workflowId");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
-        return workflowVersionRepository
-                .findByWorkflowIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(
-                        workflowId, ownerId)
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.READ_WORKFLOWS);
+        return listAccessibleVersions(workflowId, ownerId)
                 .stream()
                 .map(version -> new WorkflowVersionSummaryResponse(
                         version.getVersionNumber(),
@@ -388,13 +395,11 @@ public class WorkflowService {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(workflowId, "workflowId");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.READ_WORKFLOWS);
         if (versionNumber < 1) {
             throw new ValidationException(List.of(new FieldViolation("n", "must be at least 1")));
         }
-        WorkflowVersion version = workflowVersionRepository
-                .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
-                        workflowId, versionNumber, ownerId)
+        WorkflowVersion version = findAccessibleVersion(workflowId, versionNumber, ownerId)
                 .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
         return toVersionResponse(workflow, version);
     }
@@ -404,7 +409,7 @@ public class WorkflowService {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(workflowId, "workflowId");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         workflow.deactivate();
         workflowTriggerManager.disableAll(workflow);
         workflowRepository.saveAndFlush(workflow);
@@ -424,7 +429,7 @@ public class WorkflowService {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(workflowId, "workflowId");
 
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         String changeNote = request == null ? null : request.changeNote();
         List<FieldViolation> violations = new ArrayList<>();
         if (sourceVersionNumber < 1) {
@@ -438,9 +443,7 @@ public class WorkflowService {
             throw new ValidationException(violations);
         }
 
-        WorkflowVersion sourceVersion = workflowVersionRepository
-                .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
-                        workflowId, sourceVersionNumber, ownerId)
+        WorkflowVersion sourceVersion = findAccessibleVersion(workflowId, sourceVersionNumber, ownerId)
                 .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
 
         int nextVersionNumber = workflow.getLatestVersion() + 1;
@@ -507,8 +510,17 @@ public class WorkflowService {
         }
 
         Pageable pageable = PageRequest.of(page, size, sort);
+        // Phase 10: scope to the active organization when one is selected;
+        // otherwise own workflows plus workflows of organizations the user belongs to.
+        Optional<UUID> activeOrg = organizationAccessPort == null
+                ? Optional.empty()
+                : organizationAccessPort.resolveOrganizationWithPermission(
+                        ownerId, OrganizationContextHolder.get(), OrganizationPermission.READ_WORKFLOWS);
+        java.util.Set<UUID> visibleOrgs = organizationAccessPort == null
+                ? Set.of()
+                : organizationAccessPort.organizationIdsOf(ownerId);
         Page<Workflow> result = workflowRepository.findAll(
-                ownedWorkflowSpecification(ownerId, status, normalizeSearch(query)), pageable);
+                ownedWorkflowSpecification(ownerId, status, normalizeSearch(query), activeOrg, visibleOrgs), pageable);
         Map<UUID, WorkflowVersion> selectedVersions =
                 loadSelectedVersions(result.getContent(), ownerId);
         List<WorkflowSummaryResponse> items = result.getContent().stream()
@@ -524,7 +536,7 @@ public class WorkflowService {
 
     @Transactional
     public void delete(UUID ownerId, UUID workflowId) {
-        Workflow workflow = loadOwnedWorkflow(ownerId, workflowId);
+        Workflow workflow = loadAccessibleWorkflow(ownerId, workflowId, OrganizationPermission.MANAGE_WORKFLOWS);
         workflow.softDelete(clock.instant());
         for (WorkflowTrigger trigger : workflow.getTriggers()) {
             trigger.disable();
@@ -537,6 +549,63 @@ public class WorkflowService {
         return workflowRepository
                 .findByIdAndOwnerIdAndDeletedAtIsNull(workflowId, ownerId)
                 .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+    }
+
+    // ---------- Phase 10 organization access ----------
+
+    private Optional<UUID> resolveOrganizationForWrite(UUID userId) {
+        if (organizationAccessPort == null) {
+            return Optional.empty();
+        }
+        return organizationAccessPort.resolveOrganizationWithPermission(
+                userId, OrganizationContextHolder.get(), OrganizationPermission.MANAGE_WORKFLOWS);
+    }
+
+    /**
+     * Loads a workflow the actor may access. Legacy (org == null): owner only.
+     * Org workflow: non-member gets 404 (existence hiding); member without the
+     * permission gets 403 from the port.
+     */
+    private Workflow loadAccessibleWorkflow(UUID ownerId, UUID workflowId, OrganizationPermission permission) {
+        if (organizationAccessPort == null) {
+            return loadOwnedWorkflow(ownerId, workflowId);
+        }
+        Workflow workflow = workflowRepository.findByIdAndDeletedAtIsNull(workflowId)
+                .orElseThrow(() -> new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND));
+        if (workflow.getOrganizationId() == null) {
+            if (!ownerId.equals(workflow.getOwnerId())) {
+                throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+            }
+            return workflow;
+        }
+        if (!organizationAccessPort.isMember(ownerId, workflow.getOrganizationId())) {
+            throw new TrigridException(ErrorCode.WORKFLOW_NOT_FOUND);
+        }
+        organizationAccessPort.requirePermission(
+                ownerId, workflow.getOrganizationId(), workflow.getOwnerId(), permission);
+        return workflow;
+    }
+
+    private Optional<WorkflowVersion> findAccessibleVersion(UUID workflowId, int versionNumber, UUID actorId) {
+        Optional<WorkflowVersion> owned = workflowVersionRepository
+                .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
+                        workflowId, versionNumber, actorId);
+        if (owned.isPresent() || organizationAccessPort == null) {
+            return owned;
+        }
+        return workflowVersionRepository
+                .findByWorkflowIdAndVersionNumberAndWorkflowDeletedAtIsNull(workflowId, versionNumber);
+    }
+
+    private List<WorkflowVersion> listAccessibleVersions(UUID workflowId, UUID actorId) {
+        List<WorkflowVersion> owned = workflowVersionRepository
+                .findByWorkflowIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(
+                        workflowId, actorId);
+        if (!owned.isEmpty() || organizationAccessPort == null) {
+            return owned;
+        }
+        return workflowVersionRepository
+                .findByWorkflowIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(workflowId);
     }
 
     private static TrigridException invalidWorkflowException(ValidationResult validation) {
@@ -593,13 +662,15 @@ public class WorkflowService {
     private WorkflowVersion resolveSelectedVersion(Workflow workflow, UUID ownerId) {
         if (workflow.getStatus() == WorkflowStatus.ACTIVE && workflow.getActiveVersion() != null) {
             UUID activeVersionId = workflow.getActiveVersion().getId();
-            return workflowVersionRepository
-                    .findByIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(activeVersionId, ownerId)
+            Optional<WorkflowVersion> owned = workflowVersionRepository
+                    .findByIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(activeVersionId, ownerId);
+            if (owned.isPresent() || organizationAccessPort == null) {
+                return owned.orElseThrow(() -> unreadableVersion(workflow));
+            }
+            return workflowVersionRepository.findByIdAndWorkflowDeletedAtIsNull(activeVersionId)
                     .orElseThrow(() -> unreadableVersion(workflow));
         }
-        return workflowVersionRepository
-                .findByWorkflowIdAndVersionNumberAndWorkflowOwnerIdAndWorkflowDeletedAtIsNull(
-                        workflow.getId(), workflow.getLatestVersion(), ownerId)
+        return findAccessibleVersion(workflow.getId(), workflow.getLatestVersion(), ownerId)
                 .orElseThrow(() -> unreadableVersion(workflow));
     }
 
@@ -646,7 +717,14 @@ public class WorkflowService {
         }
         List<UUID> workflowIds = workflows.stream().map(Workflow::getId).toList();
         List<WorkflowVersion> versions =
-                workflowVersionRepository.findOwnedVersionsForWorkflows(workflowIds, ownerId);
+                new ArrayList<>(workflowVersionRepository.findOwnedVersionsForWorkflows(workflowIds, ownerId));
+        if (organizationAccessPort != null) {
+            // Phase 10: include versions of organization workflows owned by teammates.
+            workflows.stream()
+                    .filter(w -> !ownerId.equals(w.getOwnerId()))
+                    .forEach(w -> versions.addAll(
+                            workflowVersionRepository.findByWorkflowIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(w.getId())));
+        }
         Map<UUID, List<WorkflowVersion>> byWorkflow = new HashMap<>();
         for (WorkflowVersion version : versions) {
             byWorkflow
@@ -725,9 +803,25 @@ public class WorkflowService {
 
     private static Specification<Workflow> ownedWorkflowSpecification(
             UUID ownerId, WorkflowStatus status, String search) {
+        return ownedWorkflowSpecification(ownerId, status, search, Optional.empty(), Set.of());
+    }
+
+    private static Specification<Workflow> ownedWorkflowSpecification(
+            UUID ownerId, WorkflowStatus status, String search,
+            Optional<UUID> activeOrganizationId, Set<UUID> visibleOrganizationIds) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("ownerId"), ownerId));
+            if (activeOrganizationId.isPresent()) {
+                predicates.add(cb.or(
+                        cb.equal(root.get("organizationId"), activeOrganizationId.get()),
+                        cb.and(cb.isNull(root.get("organizationId")), cb.equal(root.get("ownerId"), ownerId))));
+            } else if (visibleOrganizationIds != null && !visibleOrganizationIds.isEmpty()) {
+                predicates.add(cb.or(
+                        cb.equal(root.get("ownerId"), ownerId),
+                        root.get("organizationId").in(visibleOrganizationIds)));
+            } else {
+                predicates.add(cb.equal(root.get("ownerId"), ownerId));
+            }
             predicates.add(cb.isNull(root.get("deletedAt")));
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));

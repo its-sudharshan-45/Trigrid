@@ -26,6 +26,13 @@ public interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion
     List<WorkflowVersion> findByWorkflowIdAndWorkflowOwnerIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(
             UUID workflowId, UUID ownerId);
 
+    /** Phase 10 org-accessible variants; callers verify workflow access first. */
+    Optional<WorkflowVersion> findByIdAndWorkflowDeletedAtIsNull(UUID id);
+
+    Optional<WorkflowVersion> findByWorkflowIdAndVersionNumberAndWorkflowDeletedAtIsNull(UUID workflowId, int versionNumber);
+
+    List<WorkflowVersion> findByWorkflowIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(UUID workflowId);
+
     @Query("""
             select coalesce(max(v.versionNumber), 0)
             from WorkflowVersion v

@@ -41,6 +41,10 @@ public class Workflow {
     @Column(name = "owner_id", nullable = false, updatable = false)
     private UUID ownerId;
 
+    /** Phase 10: nullable for legacy personal workflows; backfilled by migration. */
+    @Column(name = "organization_id", updatable = false)
+    private UUID organizationId;
+
     @Column(name = "name", nullable = false, length = 150)
     private String name;
 
@@ -81,6 +85,11 @@ public class Workflow {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.name = Objects.requireNonNull(name, "name");
         this.description = description;
+    }
+
+    public Workflow(UUID ownerId, UUID organizationId, String name, String description) {
+        this(ownerId, name, description);
+        this.organizationId = organizationId;
     }
 
     public void updateDetails(String name, String description) {
@@ -160,6 +169,10 @@ public class Workflow {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getOrganizationId() {
+        return organizationId;
     }
 
     public String getName() {
