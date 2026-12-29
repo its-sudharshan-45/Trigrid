@@ -181,7 +181,15 @@ export function WorkflowsPage() {
             Create and manage the workflows owned by your account.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>New workflow</Button>
+        <div className="flex gap-2">
+          <Link
+            to="/ai-builder"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-slate-500 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+          >
+            Create with AI
+          </Link>
+          <Button onClick={() => setCreateOpen(true)}>New workflow</Button>
+        </div>
       </header>
 
       {rotatedNotice !== null ? (
