@@ -1,6 +1,8 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
+import { OrganizationSwitcher } from '../../features/organizations/components/OrganizationSwitcher';
 import { useAuthStore } from '../../stores/authStore';
+import { useOrganizationStore } from '../../stores/organizationStore';
 
 const NAV_LINK_CLASSES = ({ isActive }: { isActive: boolean }) =>
   [
@@ -13,10 +15,13 @@ const NAV_LINK_CLASSES = ({ isActive }: { isActive: boolean }) =>
 export function AppLayout() {
   const user = useAuthStore((state) => state.user);
   const clearSession = useAuthStore((state) => state.clearSession);
+  const clearOrganizations = useOrganizationStore((state) => state.clearOrganizations);
+  const activeOrganizationId = useOrganizationStore((state) => state.activeOrganizationId);
   const navigate = useNavigate();
 
   function handleLogout() {
     clearSession();
+    clearOrganizations();
     navigate('/login', { replace: true });
   }
 
@@ -28,6 +33,7 @@ export function AppLayout() {
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-400">Trigrid</p>
             <p className="mt-1.5 text-xs text-slate-400">Build once. Automate everything.</p>
           </div>
+          <OrganizationSwitcher />
           <nav aria-label="Main navigation" className="space-y-1 px-3 pb-5">
             <NavLink to="/dashboard" className={NAV_LINK_CLASSES}>
               Dashboard
@@ -40,6 +46,15 @@ export function AppLayout() {
             </NavLink>
             <NavLink to="/integrations" className={NAV_LINK_CLASSES}>
               Integrations
+            </NavLink>
+            <NavLink to="/organizations" className={NAV_LINK_CLASSES}>
+              Organizations
+            </NavLink>
+            <NavLink
+              to={activeOrganizationId ? `/organizations/${activeOrganizationId}/team` : '/organizations'}
+              className={NAV_LINK_CLASSES}
+            >
+              Team
             </NavLink>
             <NavLink to="/settings" className={NAV_LINK_CLASSES}>
               Settings
