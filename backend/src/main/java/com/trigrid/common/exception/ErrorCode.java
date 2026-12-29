@@ -32,12 +32,22 @@ public enum ErrorCode {
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded."),
     AI_DRAFT_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "AI draft failed validation."),
     AI_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AI provider error."),
+    AI_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "AI provider is not configured."),
     OAUTH_NOT_CONFIGURED(HttpStatus.CONFLICT, "OAuth provider is not configured."),
     OAUTH_PROVIDER_NOT_FOUND(HttpStatus.NOT_FOUND, "OAuth provider was not found."),
     OAUTH_STATE_INVALID(HttpStatus.BAD_REQUEST, "OAuth state is invalid or expired."),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "Connected account was not found."),
     ACCOUNT_IN_USE(HttpStatus.CONFLICT, "Connected account is in use by an active workflow."),
     ACCOUNT_RECONNECT_REQUIRED(HttpStatus.CONFLICT, "Connected account requires reconnection."),
+    ORGANIZATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Organization not found."),
+    ORGANIZATION_MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "Organization member not found."),
+    MEMBER_ALREADY_EXISTS(HttpStatus.CONFLICT, "User is already a member of this organization."),
+    INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Invitation not found."),
+    INVITATION_INVALID(HttpStatus.BAD_REQUEST, "Invitation token is invalid."),
+    INVITATION_EXPIRED(HttpStatus.GONE, "Invitation has expired."),
+    INVITATION_ALREADY_EXISTS(HttpStatus.CONFLICT, "A pending invitation already exists for this email."),
+    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "Invitation email does not match the authenticated user."),
+    INVITATION_NOT_PENDING(HttpStatus.CONFLICT, "Invitation is no longer pending."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
 
     private final HttpStatus status;
