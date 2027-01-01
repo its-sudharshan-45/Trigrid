@@ -1,7 +1,7 @@
 {
   "name": "trigrid-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "test:watch": "vitest",
     "gen:api": "openapi-typescript openapi.json -o src/types/api/schema.d.ts",
     "check:api": "node scripts/check-api-types.mjs"
@@ -23,6 +24,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/react": "^18.3.18",
@@ -38,4 +40,3 @@
     "vitest": "^2.1.8"
   }
 }
-

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layout/AppLayout';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
@@ -5,12 +6,8 @@ import { PublicOnlyRoute } from '../routes/PublicOnlyRoute';
 import { GoogleCallbackPage } from '../../features/auth/pages/GoogleCallbackPage';
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { RegisterPage } from '../../features/auth/pages/RegisterPage';
-import { AiWorkflowPage } from '../../features/ai/pages/AiWorkflowPage';
 import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
-import { WorkflowEditorPage } from '../../features/editor/pages/WorkflowEditorPage';
-import { ExecutionDetailPage } from '../../features/executions/pages/ExecutionDetailPage';
 import { ExecutionsPage } from '../../features/executions/pages/ExecutionsPage';
-import { IntegrationsPage } from '../../features/integrations/pages/IntegrationsPage';
 import { AcceptInvitationPage } from '../../features/organizations/pages/AcceptInvitationPage';
 import { OrganizationSettingsPage } from '../../features/organizations/pages/OrganizationSettingsPage';
 import { OrganizationsPage } from '../../features/organizations/pages/OrganizationsPage';
@@ -18,6 +15,33 @@ import { TeamPage } from '../../features/organizations/pages/TeamPage';
 import { SettingsPage } from '../../features/profile/pages/SettingsPage';
 import { WorkflowsPage } from '../../features/workflows/pages/WorkflowsPage';
 import { useAuthStore } from '../../stores/authStore';
+
+// Phase 12: route-level code splitting for the heaviest pages (editor pulls in
+// React Flow; AI/integrations/activity are large feature bundles). The login
+// entry path stays in the initial chunk so first paint is never blocked.
+const WorkflowEditorPage = lazy(() =>
+  import('../../features/editor/pages/WorkflowEditorPage').then((m) => ({ default: m.WorkflowEditorPage })),
+);
+const AiWorkflowPage = lazy(() =>
+  import('../../features/ai/pages/AiWorkflowPage').then((m) => ({ default: m.AiWorkflowPage })),
+);
+const ExecutionDetailPage = lazy(() =>
+  import('../../features/executions/pages/ExecutionDetailPage').then((m) => ({
+    default: m.ExecutionDetailPage,
+  })),
+);
+const IntegrationsPage = lazy(() =>
+  import('../../features/integrations/pages/IntegrationsPage').then((m) => ({
+    default: m.IntegrationsPage,
+  })),
+);
+const ActivityPage = lazy(() =>
+  import('../../features/organizations/pages/ActivityPage').then((m) => ({ default: m.ActivityPage })),
+);
+
+function RouteFallback() {
+  return <div role="status">Loading…</div>;
+}
 
 function RootRedirect() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -29,6 +53,7 @@ function RootRedirect() {
 
 export function AppRouter() {
   return (
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" element={<RootRedirect />} />
 
@@ -53,11 +78,13 @@ export function AppRouter() {
           <Route path="/organizations" element={<OrganizationsPage />} />
           <Route path="/organizations/:organizationId/team" element={<TeamPage />} />
           <Route path="/organizations/:organizationId/settings" element={<OrganizationSettingsPage />} />
+          <Route path="/organizations/:organizationId/activity" element={<ActivityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
