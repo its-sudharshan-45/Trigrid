@@ -48,6 +48,7 @@ public enum ErrorCode {
     INVITATION_ALREADY_EXISTS(HttpStatus.CONFLICT, "A pending invitation already exists for this email."),
     INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "Invitation email does not match the authenticated user."),
     INVITATION_NOT_PENDING(HttpStatus.CONFLICT, "Invitation is no longer pending."),
+    AUDIT_EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Audit event not found."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
 
     private final HttpStatus status;
