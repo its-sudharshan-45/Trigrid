@@ -1,4 +1,10 @@
 -- ============================================================================
+-- SUPERSEDED (Phase 12, 2026-12-31): this Phase 2 aggregate predates V8–V14
+-- (no organization_id, no Phase 5–12 columns/indexes). Do NOT run it against a
+-- current database — Hibernate `ddl-auto=validate` will fail at boot. The
+-- canonical schema is the Flyway chain in
+-- backend/src/main/resources/db/migration/ (V0_1..V14). Kept for history only.
+-- ============================================================================
 -- Trigrid — Phase 2 Workflow Schema (manual Supabase SQL Editor script)
 -- ============================================================================
 -- Schema matches docs/04_DATABASE_DESIGN.md and the applied Flyway migrations:

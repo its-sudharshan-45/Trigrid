@@ -45,6 +45,9 @@ public interface WorkflowRepository
 
     List<Workflow> findByIdInAndOwnerIdAndDeletedAtIsNull(Collection<UUID> ids, UUID ownerId);
 
+    /** Phase 12: batch unscoped-by-owner lookup for list enrichment; callers verify access. */
+    List<Workflow> findByIdInAndDeletedAtIsNull(Collection<UUID> ids);
+
     boolean existsByIdAndOwnerIdAndDeletedAtIsNull(UUID id, UUID ownerId);
 
     @Query("""

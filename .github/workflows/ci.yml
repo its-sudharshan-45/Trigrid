@@ -6,9 +6,19 @@ on:
   pull_request:
     branches: [main]
 
+# Least-privilege token for CI jobs; no deployment credentials exist in CI.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref (does not affect main after merge).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -19,11 +29,12 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      - name: Build and test backend
+      - name: Build and test backend (unit + Testcontainers integration, real Flyway)
         run: mvn -B verify
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -45,3 +56,16 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Phase 12: prove the production images build (no push, no deployment).
+  # Migration validation is inherent in the backend job: every IT boots the
+  # full Flyway chain (V0_1..V14) against a fresh PostgreSQL 17 container.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -t trigrid-backend:ci backend/
+      - name: Build frontend image
+        run: docker build -t trigrid-frontend:ci frontend/

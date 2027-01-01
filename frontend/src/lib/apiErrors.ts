@@ -60,6 +60,7 @@ const FRIENDLY_MESSAGES: Record<string, string> = {
   INVITATION_ALREADY_EXISTS: 'A pending invitation already exists for this email.',
   INVITATION_EMAIL_MISMATCH: 'This invitation was sent to a different email address.',
   INVITATION_NOT_PENDING: 'This invitation is no longer pending.',
+  AUDIT_EVENT_NOT_FOUND: 'This audit event could not be found.',
   UNEXPECTED_ERROR: 'Something went wrong. Please try again.',
 };
 

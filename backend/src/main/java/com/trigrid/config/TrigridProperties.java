@@ -17,18 +17,33 @@ public record TrigridProperties(
 
     public record JwtProperties(String secret, long accessTtlMinutes, String issuer) {}
 
-    public record EncryptionProperties(String key, int keyVersion) {}
+    /**
+     * @param previousKey optional prior AES key (Phase 12 rotation support): ciphertexts
+     *                    encrypted before rotation stay decryptable while new writes use
+     *                    {@code key}. Blank/null means no prior key is retained.
+     */
+    // No convenience constructor here on purpose: a secondary constructor makes
+    // Spring's nested-record binder mis-bind `key` in @SpringBootTest contexts.
+    // Manual/test construction uses the canonical constructor (previousKey=null).
+    public record EncryptionProperties(String key, int keyVersion, String previousKey) {}
 
-    public record RateLimitProperties(boolean enabled, Integer webhookPerMinute) {
+    public record RateLimitProperties(boolean enabled, Integer webhookPerMinute, Integer authPerMinute) {
 
         public RateLimitProperties {
             webhookPerMinute = webhookPerMinute == null || webhookPerMinute < 1
                     ? 60
                     : Math.min(webhookPerMinute, 100_000);
+            authPerMinute = authPerMinute == null || authPerMinute < 1
+                    ? 10
+                    : Math.min(authPerMinute, 10_000);
         }
 
         public RateLimitProperties(boolean enabled) {
-            this(enabled, 60);
+            this(enabled, 60, 10);
+        }
+
+        public RateLimitProperties(boolean enabled, Integer webhookPerMinute) {
+            this(enabled, webhookPerMinute, 10);
         }
     }
 

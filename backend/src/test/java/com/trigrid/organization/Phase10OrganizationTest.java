@@ -164,8 +164,10 @@ class Phase10OrganizationTest {
                 .thenReturn(List.of(), List.of(), List.of(personal));
         Organization personalOrg = new Organization(OWNER, "Personal workspace", null);
         setId(personalOrg, ORG);
-        when(organizationRepository.findById(ORG)).thenReturn(Optional.of(personalOrg));
-        when(memberRepository.countByOrganizationId(ORG)).thenReturn(1L);
+        // Phase 12: listMine batch-loads organizations and member counts.
+        when(organizationRepository.findAllById(any())).thenReturn(List.of(personalOrg));
+        when(memberRepository.countByOrganizationIdInGrouped(any()))
+                .thenReturn(List.<Object[]>of(new Object[] {ORG, 1L}));
 
         List<OrganizationDtos.OrganizationResponse> mine = service.listMine(OWNER);
         assertThat(mine).hasSize(1);

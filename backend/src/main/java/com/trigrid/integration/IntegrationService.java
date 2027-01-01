@@ -5,8 +5,11 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.AuditRecorderPort;
 import com.trigrid.common.port.IntegrationOwnershipPort;
 import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.AuditActionType;
+import com.trigrid.common.security.AuditResourceType;
 import com.trigrid.common.security.OrganizationContextHolder;
 import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.port.IntegrationUsagePort;
@@ -63,6 +66,24 @@ public class IntegrationService implements IntegrationOwnershipPort {
     @Autowired(required = false)
     public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
         this.organizationAccessPort = organizationAccessPort;
+    }
+
+    /** Phase 11: optional in unit tests (null = no audit recording). */
+    private AuditRecorderPort auditRecorderPort;
+
+    @Autowired(required = false)
+    public void setAuditRecorderPort(AuditRecorderPort auditRecorderPort) {
+        this.auditRecorderPort = auditRecorderPort;
+    }
+
+    private void recordIntegrationAudit(
+            UUID actorId, UUID organizationId, UUID integrationId, String name,
+            AuditActionType action, Map<String, Object> metadata) {
+        if (auditRecorderPort != null) {
+            auditRecorderPort.record(AuditRecorderPort.AuditEventCommand.of(
+                    actorId, organizationId, action, AuditResourceType.INTEGRATION, integrationId, name)
+                    .withMetadata(metadata));
+        }
     }
 
     public IntegrationService(
@@ -173,6 +194,8 @@ public class IntegrationService implements IntegrationOwnershipPort {
             throw new TrigridException(
                     ErrorCode.INTEGRATION_NAME_TAKEN, ErrorCode.INTEGRATION_NAME_TAKEN.defaultMessage(), ex);
         }
+        recordIntegrationAudit(ownerId, saved.getOrganizationId(), saved.getId(), saved.getName(),
+                AuditActionType.INTEGRATION_CREATED, Map.of("type", saved.getType().name()));
         log.info("Integration created integrationId={} ownerId={} type={}", saved.getId(), ownerId, saved.getType());
         return toResponse(saved);
     }
@@ -216,6 +239,9 @@ public class IntegrationService implements IntegrationOwnershipPort {
             throw new TrigridException(
                     ErrorCode.INTEGRATION_NAME_TAKEN, ErrorCode.INTEGRATION_NAME_TAKEN.defaultMessage(), ex);
         }
+        recordIntegrationAudit(ownerId, saved.getOrganizationId(), saved.getId(), saved.getName(),
+                AuditActionType.INTEGRATION_CONFIGURATION_UPDATED,
+                Map.of("type", saved.getType().name(), "credentialChanged", saved.getCredentialId() != null));
         log.info("Integration updated integrationId={} ownerId={}", integrationId, ownerId);
         return toResponse(saved);
     }
@@ -225,6 +251,8 @@ public class IntegrationService implements IntegrationOwnershipPort {
         Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         integration.updateStatus(IntegrationStatus.ACTIVE);
         Integration saved = integrationRepository.saveAndFlush(integration);
+        recordIntegrationAudit(ownerId, saved.getOrganizationId(), saved.getId(), saved.getName(),
+                AuditActionType.INTEGRATION_ACTIVATED, Map.of("type", saved.getType().name()));
         log.info("Integration activated integrationId={} ownerId={}", integrationId, ownerId);
         return toResponse(saved);
     }
@@ -234,6 +262,8 @@ public class IntegrationService implements IntegrationOwnershipPort {
         Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         integration.updateStatus(IntegrationStatus.DISABLED);
         Integration saved = integrationRepository.saveAndFlush(integration);
+        recordIntegrationAudit(ownerId, saved.getOrganizationId(), saved.getId(), saved.getName(),
+                AuditActionType.INTEGRATION_DEACTIVATED, Map.of("type", saved.getType().name()));
         log.info("Integration deactivated integrationId={} ownerId={}", integrationId, ownerId);
         return toResponse(saved);
     }
@@ -329,11 +359,16 @@ public class IntegrationService implements IntegrationOwnershipPort {
         }
         Integration integration = loadAccessible(ownerId, integrationId, OrganizationPermission.MANAGE_INTEGRATIONS);
         UUID credentialId = integration.getCredentialId();
+        String deletedName = integration.getName();
+        UUID deletedOrganizationId = integration.getOrganizationId();
+        String deletedType = integration.getType() == null ? "" : integration.getType().name();
         integrationRepository.delete(integration);
         integrationRepository.flush();
         if (credentialId != null) {
             credentialRepository.findById(credentialId).ifPresent(credentialService::delete);
         }
+        recordIntegrationAudit(ownerId, deletedOrganizationId, integrationId, deletedName,
+                AuditActionType.INTEGRATION_DELETED, Map.of("type", deletedType));
         log.info("Integration deleted integrationId={} ownerId={}", integrationId, ownerId);
     }
 

@@ -4,7 +4,10 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.AuditRecorderPort;
 import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.AuditActionType;
+import com.trigrid.common.security.AuditResourceType;
 import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.security.OrganizationRole;
 import com.trigrid.organization.dto.OrganizationDtos;
@@ -21,6 +24,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +61,14 @@ public class OrganizationService implements OrganizationAccessPort {
     private final Clock clock;
     private final long invitationTtlDays;
     private final String frontendBaseUrl;
+
+    /** Phase 11: optional in unit tests (null = no audit recording). */
+    private AuditRecorderPort auditRecorderPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditRecorderPort(AuditRecorderPort auditRecorderPort) {
+        this.auditRecorderPort = auditRecorderPort;
+    }
 
     public OrganizationService(
             OrganizationRepository organizationRepository,
@@ -112,6 +124,8 @@ public class OrganizationService implements OrganizationAccessPort {
     public Optional<UUID> resolveOrganization(UUID userId, UUID requestedOrganizationId) {
         if (requestedOrganizationId != null) {
             if (!isMember(userId, requestedOrganizationId)) {
+                recordAuditDenied(userId, requestedOrganizationId, AuditActionType.AUTHORIZATION_FAILURE,
+                        Map.of("via", "resolveOrganization"));
                 throw new TrigridException(ErrorCode.ORGANIZATION_NOT_FOUND);
             }
             return Optional.of(requestedOrganizationId);
@@ -137,9 +151,15 @@ public class OrganizationService implements OrganizationAccessPort {
             }
             return;
         }
-        OrganizationRole role = roleOf(userId, organizationId)
-                .orElseThrow(() -> new TrigridException(ErrorCode.ORGANIZATION_NOT_FOUND));
+        OrganizationRole role = roleOf(userId, organizationId).orElse(null);
+        if (role == null) {
+            recordAuditDenied(userId, organizationId, AuditActionType.AUTHORIZATION_FAILURE,
+                    Map.of("permission", permission.name()));
+            throw new TrigridException(ErrorCode.ORGANIZATION_NOT_FOUND);
+        }
         if (!role.hasPermission(permission)) {
+            recordAuditDenied(userId, organizationId, AuditActionType.ACCESS_DENIED,
+                    Map.of("permission", permission.name()));
             throw new TrigridException(ErrorCode.ACCESS_DENIED);
         }
     }
@@ -167,6 +187,9 @@ public class OrganizationService implements OrganizationAccessPort {
     public OrganizationDtos.OrganizationResponse create(UUID userId, String name, String description) {
         validateName(name);
         Organization org = createOrganizationInternal(userId, name.trim(), description);
+        recordAudit(userId, org.getId(), AuditActionType.ORGANIZATION_CREATED,
+                AuditResourceType.ORGANIZATION, org.getId(), org.getName(),
+                Map.of("memberCount", 1));
         log.info("Organization created organizationId={} ownerId={}", org.getId(), userId);
         return toResponse(org, OrganizationRole.OWNER, 1);
     }
@@ -186,14 +209,28 @@ public class OrganizationService implements OrganizationAccessPort {
     /** Lists organizations the user belongs to; auto-provisions a personal org for brand-new users. */
     @Transactional
     public List<OrganizationDtos.OrganizationResponse> listMine(UUID userId) {
-        if (memberRepository.findByUserIdOrderByJoinedAtAsc(userId).isEmpty()) {
+        // Phase 12: single membership fetch + batch org/count lookups (was 2N+1 queries).
+        List<OrganizationMember> memberships = memberRepository.findByUserIdOrderByJoinedAtAsc(userId);
+        if (memberships.isEmpty()) {
             ensurePersonalOrganization(userId);
+            memberships = memberRepository.findByUserIdOrderByJoinedAtAsc(userId);
         }
-        return memberRepository.findByUserIdOrderByJoinedAtAsc(userId).stream()
-                .map(m -> organizationRepository.findById(m.getOrganizationId())
-                        .map(org -> toResponse(org, m.getRole(),
-                                memberRepository.countByOrganizationId(org.getId())))
-                        .orElse(null))
+        if (memberships.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> organizationIds = memberships.stream().map(OrganizationMember::getOrganizationId).toList();
+        java.util.Map<UUID, Organization> organizationsById = new java.util.HashMap<>();
+        organizationRepository.findAllById(organizationIds).forEach(o -> organizationsById.put(o.getId(), o));
+        java.util.Map<UUID, Long> memberCounts = new java.util.HashMap<>();
+        for (Object[] row : memberRepository.countByOrganizationIdInGrouped(organizationIds)) {
+            memberCounts.put((UUID) row[0], (Long) row[1]);
+        }
+        return memberships.stream()
+                .map(m -> {
+                    Organization org = organizationsById.get(m.getOrganizationId());
+                    return org == null ? null
+                            : toResponse(org, m.getRole(), memberCounts.getOrDefault(org.getId(), 0L));
+                })
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -217,8 +254,12 @@ public class OrganizationService implements OrganizationAccessPort {
         requireMemberWithPermission(userId, organizationId, OrganizationPermission.UPDATE_ORGANIZATION);
         validateName(name);
         Organization org = loadOrganization(organizationId);
+        String previousName = org.getName();
         org.updateDetails(name.trim(), description);
         Organization saved = organizationRepository.saveAndFlush(org);
+        recordAudit(userId, organizationId, AuditActionType.ORGANIZATION_UPDATED,
+                AuditResourceType.ORGANIZATION, organizationId, saved.getName(),
+                Map.of("previousName", previousName, "name", saved.getName()));
         return toResponse(saved, roleOf(userId, organizationId).orElse(null),
                 memberRepository.countByOrganizationId(organizationId));
     }
@@ -236,6 +277,11 @@ public class OrganizationService implements OrganizationAccessPort {
                 || roleOf(userId, organizationId).orElse(null) != OrganizationRole.OWNER) {
             throw new TrigridException(ErrorCode.ACCESS_DENIED);
         }
+        // Record before deletion (same tx): the FK insert must precede the
+        // org delete; ON DELETE SET NULL then detaches the surviving row.
+        recordAudit(userId, organizationId, AuditActionType.ORGANIZATION_DELETED,
+                AuditResourceType.ORGANIZATION, organizationId, org.getName(),
+                Map.of("memberCount", memberRepository.countByOrganizationId(organizationId)));
         invitationRepository.deleteByOrganizationId(organizationId);
         memberRepository.deleteByOrganizationId(organizationId);
         organizationRepository.delete(org);
@@ -248,8 +294,15 @@ public class OrganizationService implements OrganizationAccessPort {
     @Transactional
     public List<OrganizationDtos.MemberResponse> listMembers(UUID userId, UUID organizationId) {
         requireMember(userId, organizationId);
-        return memberRepository.findByOrganizationIdOrderByJoinedAtAsc(organizationId).stream()
-                .map(this::toMemberResponse).toList();
+        List<OrganizationMember> members =
+                memberRepository.findByOrganizationIdOrderByJoinedAtAsc(organizationId);
+        // Phase 12: batch-load member users instead of one findById per member.
+        java.util.Map<UUID, User> usersById = new java.util.HashMap<>();
+        if (!members.isEmpty()) {
+            userRepository.findAllById(members.stream().map(OrganizationMember::getUserId).toList())
+                    .forEach(u -> usersById.put(u.getId(), u));
+        }
+        return members.stream().map(m -> toMemberResponse(m, usersById.get(m.getUserId()))).toList();
     }
 
     @Transactional
@@ -275,8 +328,13 @@ public class OrganizationService implements OrganizationAccessPort {
                 && (newRole.rank() >= OrganizationRole.ADMIN.rank() || target.getRole().rank() >= OrganizationRole.ADMIN.rank())) {
             throw new TrigridException(ErrorCode.ACCESS_DENIED, "Admins cannot grant or modify ADMIN/OWNER roles.");
         }
+        OrganizationRole previousRole = target.getRole();
         target.changeRole(newRole);
         memberRepository.saveAndFlush(target);
+        recordAudit(userId, organizationId, AuditActionType.MEMBER_ROLE_CHANGED,
+                AuditResourceType.ORGANIZATION_MEMBER, targetUserId, emailOf(targetUserId),
+                Map.of("targetUserId", String.valueOf(targetUserId),
+                        "previousRole", previousRole.name(), "newRole", newRole.name()));
         log.info("Organization member role changed organizationId={} targetUserId={} role={}",
                 organizationId, targetUserId, newRole);
         return toMemberResponse(target);
@@ -295,8 +353,13 @@ public class OrganizationService implements OrganizationAccessPort {
         if (actorRole != OrganizationRole.OWNER && target.getRole().rank() >= OrganizationRole.ADMIN.rank()) {
             throw new TrigridException(ErrorCode.ACCESS_DENIED, "Admins cannot remove other admins.");
         }
+        String targetEmail = emailOf(targetUserId);
+        String previousRole = target.getRole().name();
         memberRepository.delete(target);
         memberRepository.flush();
+        recordAudit(userId, organizationId, AuditActionType.MEMBER_REMOVED,
+                AuditResourceType.ORGANIZATION_MEMBER, targetUserId, targetEmail,
+                Map.of("targetUserId", String.valueOf(targetUserId), "previousRole", previousRole));
         log.info("Organization member removed organizationId={} targetUserId={}", organizationId, targetUserId);
     }
 
@@ -311,6 +374,8 @@ public class OrganizationService implements OrganizationAccessPort {
         memberRepository.findByOrganizationIdAndUserId(organizationId, userId)
                 .ifPresent(memberRepository::delete);
         memberRepository.flush();
+        recordAudit(userId, organizationId, AuditActionType.MEMBER_LEFT,
+                AuditResourceType.ORGANIZATION_MEMBER, userId, emailOf(userId), Map.of());
     }
 
     // ---------- Invitations ----------
@@ -344,6 +409,10 @@ public class OrganizationService implements OrganizationAccessPort {
         OrganizationInvitation invitation = invitationRepository.saveAndFlush(new OrganizationInvitation(
                 organizationId, email, role, hashToken(token), expiresAt, userId));
         String link = frontendBaseUrl + "/invitations/accept?token=" + token;
+        // Audit carries email/role only: never the raw token or the link.
+        recordAudit(userId, organizationId, AuditActionType.MEMBER_INVITED,
+                AuditResourceType.ORGANIZATION_INVITATION, invitation.getId(), email,
+                Map.of("email", email, "role", role.name()));
         log.info("Organization invitation created organizationId={} invitationId={} role={}",
                 organizationId, invitation.getId(), role);
         return new OrganizationDtos.CreatedInvitationResponse(
@@ -392,6 +461,9 @@ public class OrganizationService implements OrganizationAccessPort {
         }
         invitation.markCancelled(clock.instant());
         invitationRepository.saveAndFlush(invitation);
+        recordAudit(userId, organizationId, AuditActionType.INVITATION_CANCELLED,
+                AuditResourceType.ORGANIZATION_INVITATION, invitationId, invitation.getEmail(),
+                Map.of("email", invitation.getEmail(), "role", invitation.getRole().name()));
     }
 
     /** Preview (org name/email/role) for the accept page; creates no membership. */
@@ -426,6 +498,10 @@ public class OrganizationService implements OrganizationAccessPort {
         }
         invitation.markAccepted(userId, now);
         invitationRepository.saveAndFlush(invitation);
+        recordAudit(userId, invitation.getOrganizationId(), AuditActionType.MEMBER_JOINED,
+                AuditResourceType.ORGANIZATION_MEMBER, userId, user.getEmail(),
+                Map.of("role", invitation.getRole().name(),
+                        "invitedBy", invitation.getInvitedBy() == null ? "" : String.valueOf(invitation.getInvitedBy())));
         log.info("Organization invitation accepted organizationId={} userId={} role={}",
                 invitation.getOrganizationId(), userId, invitation.getRole());
         return toMemberResponse(member);
@@ -439,6 +515,9 @@ public class OrganizationService implements OrganizationAccessPort {
         requireEmailMatches(invitation, user);
         invitation.markRejected(clock.instant());
         invitationRepository.saveAndFlush(invitation);
+        recordAudit(userId, invitation.getOrganizationId(), AuditActionType.INVITATION_REJECTED,
+                AuditResourceType.ORGANIZATION_INVITATION, invitation.getId(), invitation.getEmail(),
+                Map.of("email", invitation.getEmail(), "role", invitation.getRole().name()));
     }
 
     // ---------- helpers ----------
@@ -487,17 +566,55 @@ public class OrganizationService implements OrganizationAccessPort {
     }
 
     private OrganizationRole requireMember(UUID userId, UUID organizationId) {
-        return roleOf(userId, organizationId)
-                .orElseThrow(() -> new TrigridException(ErrorCode.ORGANIZATION_NOT_FOUND));
+        Optional<OrganizationRole> role = roleOf(userId, organizationId);
+        if (role.isEmpty()) {
+            recordAuditDenied(userId, organizationId, AuditActionType.AUTHORIZATION_FAILURE,
+                    Map.of("via", "requireMember"));
+            throw new TrigridException(ErrorCode.ORGANIZATION_NOT_FOUND);
+        }
+        return role.get();
     }
 
     private OrganizationRole requireMemberWithPermission(
             UUID userId, UUID organizationId, OrganizationPermission permission) {
         OrganizationRole role = requireMember(userId, organizationId);
         if (!role.hasPermission(permission)) {
+            recordAuditDenied(userId, organizationId, AuditActionType.ACCESS_DENIED,
+                    Map.of("permission", permission.name()));
             throw new TrigridException(ErrorCode.ACCESS_DENIED);
         }
         return role;
+    }
+
+    // ---------- Phase 11 audit recording ----------
+
+    private void recordAudit(
+            UUID actorId,
+            UUID organizationId,
+            AuditActionType action,
+            AuditResourceType resourceType,
+            UUID resourceId,
+            String resourceName,
+            Map<String, Object> metadata) {
+        if (auditRecorderPort != null) {
+            auditRecorderPort.record(AuditRecorderPort.AuditEventCommand.of(
+                    actorId, organizationId, action, resourceType, resourceId, resourceName)
+                    .withMetadata(metadata));
+        }
+    }
+
+    private void recordAuditDenied(
+            UUID actorId, UUID organizationId, AuditActionType action, Map<String, Object> metadata) {
+        if (auditRecorderPort != null) {
+            auditRecorderPort.recordDenied(AuditRecorderPort.AuditEventCommand.of(
+                    actorId, organizationId, action, AuditResourceType.ORGANIZATION, organizationId, null)
+                    .withMetadata(metadata));
+        }
+    }
+
+    private String emailOf(UUID userId) {
+        return userId == null ? null
+                : userRepository.findById(userId).map(User::getEmail).orElse(null);
     }
 
     private Organization loadOrganization(UUID organizationId) {
@@ -542,16 +659,15 @@ public class OrganizationService implements OrganizationAccessPort {
     }
 
     private OrganizationDtos.MemberResponse toMemberResponse(OrganizationMember member) {
-        String email = null;
-        String fullName = null;
-        Optional<User> user = userRepository.findById(member.getUserId());
-        if (user.isPresent()) {
-            email = user.get().getEmail();
-            fullName = user.get().getFullName();
-        }
+        return toMemberResponse(member, userRepository.findById(member.getUserId()).orElse(null));
+    }
+
+    private OrganizationDtos.MemberResponse toMemberResponse(OrganizationMember member, User user) {
         return new OrganizationDtos.MemberResponse(
                 member.getId(), member.getOrganizationId(), member.getUserId(),
-                email, fullName, member.getRole(), member.getInvitedBy(), member.getJoinedAt());
+                user == null ? null : user.getEmail(),
+                user == null ? null : user.getFullName(),
+                member.getRole(), member.getInvitedBy(), member.getJoinedAt());
     }
 
     private OrganizationDtos.InvitationResponse toInvitationResponse(OrganizationInvitation inv) {

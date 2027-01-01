@@ -240,16 +240,13 @@ public class ExecutionService {
             versions.put(version.getId(), version);
         }
         if (organizationAccessPort != null) {
-            for (UUID wid : workflowIds) {
-                workflows.computeIfAbsent(wid,
-                        id -> workflowRepository.findByIdAndDeletedAtIsNull(id).orElse(null));
+            // Phase 12: batch-fill org-visible rows (was up to 2 queries per execution row).
+            for (Workflow workflow : workflowRepository.findByIdInAndDeletedAtIsNull(workflowIds)) {
+                workflows.putIfAbsent(workflow.getId(), workflow);
             }
-            workflows.values().removeIf(java.util.Objects::isNull);
-            for (UUID vid : versionIds) {
-                versions.computeIfAbsent(vid,
-                        id -> workflowVersionRepository.findByIdAndWorkflowDeletedAtIsNull(id).orElse(null));
+            for (WorkflowVersion version : workflowVersionRepository.findByIdInAndWorkflowDeletedAtIsNull(versionIds)) {
+                versions.putIfAbsent(version.getId(), version);
             }
-            versions.values().removeIf(java.util.Objects::isNull);
         }
         return executions.stream()
                 .map(execution -> {

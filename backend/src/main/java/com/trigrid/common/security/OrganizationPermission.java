@@ -23,7 +23,8 @@ public enum OrganizationPermission {
     MANAGE_INTEGRATIONS(EnumSet.of(OrganizationRole.OWNER, OrganizationRole.ADMIN)),
     READ_CONNECTED_ACCOUNTS(EnumSet.allOf(OrganizationRole.class)),
     MANAGE_CONNECTED_ACCOUNTS(EnumSet.of(OrganizationRole.OWNER, OrganizationRole.ADMIN)),
-    USE_AI(EnumSet.of(OrganizationRole.OWNER, OrganizationRole.ADMIN, OrganizationRole.EDITOR));
+    USE_AI(EnumSet.of(OrganizationRole.OWNER, OrganizationRole.ADMIN, OrganizationRole.EDITOR)),
+    VIEW_AUDIT_LOG(EnumSet.of(OrganizationRole.OWNER, OrganizationRole.ADMIN));
 
     private final Set<OrganizationRole> roles;
 

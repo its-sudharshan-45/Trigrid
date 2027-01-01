@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { OrganizationSwitcher } from '../../features/organizations/components/OrganizationSwitcher';
 import { useAuthStore } from '../../stores/authStore';
-import { useOrganizationStore } from '../../stores/organizationStore';
+import { canViewAuditLog, useOrganizationStore } from '../../stores/organizationStore';
 
 const NAV_LINK_CLASSES = ({ isActive }: { isActive: boolean }) =>
   [
@@ -17,7 +17,14 @@ export function AppLayout() {
   const clearSession = useAuthStore((state) => state.clearSession);
   const clearOrganizations = useOrganizationStore((state) => state.clearOrganizations);
   const activeOrganizationId = useOrganizationStore((state) => state.activeOrganizationId);
+  const organizations = useOrganizationStore((state) => state.organizations);
   const navigate = useNavigate();
+
+  const activeRole =
+    organizations.find((org) => org.id === activeOrganizationId)?.role ?? null;
+  // Hide the Activity entry only when the caller's role is known to lack
+  // audit access; the backend enforces VIEW_AUDIT_LOG regardless.
+  const showActivity = activeRole === null || canViewAuditLog(activeRole);
 
   function handleLogout() {
     clearSession();
@@ -56,6 +63,14 @@ export function AppLayout() {
             >
               Team
             </NavLink>
+            {showActivity ? (
+              <NavLink
+                to={activeOrganizationId ? `/organizations/${activeOrganizationId}/activity` : '/organizations'}
+                className={NAV_LINK_CLASSES}
+              >
+                Activity
+              </NavLink>
+            ) : null}
             <NavLink to="/settings" className={NAV_LINK_CLASSES}>
               Settings
             </NavLink>

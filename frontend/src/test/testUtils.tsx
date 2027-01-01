@@ -15,6 +15,7 @@ import type {
   ExecutionPagination,
   ExecutionSummary,
 } from '../features/executions/api/executionApi';
+import type { AuditEvent, AuditPagination } from '../features/organizations/api/activityApi';
 import { useAuthStore } from '../stores/authStore';
 import type { AuthUser } from '../stores/authStore';
 import { SIMPLE_WORKFLOW_DEFINITION } from './workflowFixtures';
@@ -31,6 +32,10 @@ export const TEST_TOKEN = 'test-access-token';
 export const TEST_WORKFLOW_ID = '22222222-2222-4222-8222-222222222222';
 
 export const TEST_EXECUTION_ID = '55555555-5555-4555-8555-555555555555';
+
+export const TEST_ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+export const TEST_AUDIT_EVENT_ID = '66666666-6666-4666-8666-666666666666';
 
 export function resetAuthState() {
   useAuthStore.setState({ accessToken: null, user: null });
@@ -267,6 +272,50 @@ export function executionLogsEnvelope(items: ExecutionLog[]) {
       totalElements: items.length,
       totalPages: items.length === 0 ? 0 : 1,
     },
+    timestamp: '2026-12-19T10:00:00Z',
+  };
+}
+
+export function auditEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
+  return {
+    id: TEST_AUDIT_EVENT_ID,
+    organizationId: TEST_ORG_ID,
+    actorId: TEST_USER.id,
+    actorEmail: TEST_USER.email,
+    actorDisplayName: TEST_USER.fullName,
+    actionType: 'WORKFLOW_CREATED',
+    resourceType: 'WORKFLOW',
+    resourceId: TEST_WORKFLOW_ID,
+    resourceName: 'Customer onboarding',
+    description: "'Customer onboarding' was created",
+    metadata: { version: 1 },
+    requestId: 'test-trace-id',
+    createdAt: '2026-12-19T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function auditListEnvelope(
+  items: AuditEvent[],
+  pagination: AuditPagination = {
+    page: 0,
+    size: 20,
+    totalElements: items.length,
+    totalPages: items.length === 0 ? 0 : 1,
+  },
+) {
+  return {
+    success: true as const,
+    data: items,
+    pagination,
+    timestamp: '2026-12-19T10:00:00Z',
+  };
+}
+
+export function auditDetailEnvelope(overrides: Partial<AuditEvent> = {}) {
+  return {
+    success: true as const,
+    data: auditEvent(overrides),
     timestamp: '2026-12-19T10:00:00Z',
   };
 }

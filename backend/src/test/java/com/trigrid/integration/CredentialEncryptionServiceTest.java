@@ -21,7 +21,7 @@ class CredentialEncryptionServiceTest {
                 null,
                 null,
                 null,
-                new TrigridProperties.EncryptionProperties(KEY_B64, 1),
+                new TrigridProperties.EncryptionProperties(KEY_B64, 1, null),
                 null,
                 null);
         return new CredentialEncryptionService(properties, new SecureRandom());
@@ -51,9 +51,35 @@ class CredentialEncryptionServiceTest {
         TrigridProperties bad = new TrigridProperties(
                 null, null, null, null,
                 new TrigridProperties.EncryptionProperties(
-                        Base64.getEncoder().encodeToString("short".getBytes(StandardCharsets.UTF_8)), 1),
+                        Base64.getEncoder().encodeToString("short".getBytes(StandardCharsets.UTF_8)), 1, null),
                 null, null);
         assertThatThrownBy(() -> new CredentialEncryptionService(bad, new SecureRandom()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void decryptsCiphertextFromPreviousKeyDuringRotation() {
+        // Phase 12: ciphertext written under the old key must remain readable
+        // after TRIGRID_ENCRYPTION_KEY rotates, via TRIGRID_ENCRYPTION_PREVIOUS_KEY.
+        CredentialEncryptionService oldKeyService = service();
+        UUID credentialId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        String legacyCiphertext = oldKeyService.encryptWithAad("ctx", "legacy-secret");
+
+        String newKeyB64 = Base64.getEncoder().encodeToString(
+                "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8));
+        TrigridProperties rotated = new TrigridProperties(
+                null, null, null, null,
+                new TrigridProperties.EncryptionProperties(newKeyB64, 2, KEY_B64),
+                null, null);
+        CredentialEncryptionService rotatedService =
+                new CredentialEncryptionService(rotated, new SecureRandom());
+
+        assertThat(rotatedService.decryptWithAad("ctx", legacyCiphertext)).isEqualTo("legacy-secret");
+        // New writes use the current key only and still round-trip.
+        String fresh = rotatedService.encryptWithAad("ctx", "new-secret");
+        assertThat(rotatedService.decryptWithAad("ctx", fresh)).isEqualTo("new-secret");
+        assertThatThrownBy(() -> oldKeyService.decryptWithAad("ctx", fresh))
                 .isInstanceOf(IllegalStateException.class);
     }
 

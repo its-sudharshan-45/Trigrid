@@ -40,5 +40,24 @@ public class SecretValidationConfig {
             throw new IllegalStateException(
                     "TRIGRID_ENCRYPTION_KEY_VERSION must be at least 1.");
         }
+        validatePreviousKey(encryption.previousKey());
+    }
+
+    /** Phase 12 rotation: the retained prior key must be a valid AES-256 key when set. */
+    private static void validatePreviousKey(String previousKey) {
+        if (previousKey == null || previousKey.isBlank()) {
+            return;
+        }
+        byte[] keyBytes;
+        try {
+            keyBytes = Decoders.BASE64.decode(previousKey.trim());
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException(
+                    "TRIGRID_ENCRYPTION_PREVIOUS_KEY must be valid Base64 encoding of 32 bytes.", ex);
+        }
+        if (keyBytes.length != AES_256_KEY_BYTES) {
+            throw new IllegalStateException(
+                    "TRIGRID_ENCRYPTION_PREVIOUS_KEY must decode to exactly 32 bytes (256 bits).");
+        }
     }
 }

@@ -84,6 +84,10 @@ export function canManageMembers(role: OrganizationRole | null): boolean {
   return role === 'OWNER' || role === 'ADMIN';
 }
 
+export function canViewAuditLog(role: OrganizationRole | null): boolean {
+  return role === 'OWNER' || role === 'ADMIN';
+}
+
 export function canManageWorkflows(role: OrganizationRole | null): boolean {
   return role === 'OWNER' || role === 'ADMIN' || role === 'EDITOR';
 }

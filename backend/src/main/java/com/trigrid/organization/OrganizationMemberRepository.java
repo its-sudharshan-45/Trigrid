@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface OrganizationMemberRepository extends JpaRepository<OrganizationMember, UUID> {
 
@@ -20,6 +22,15 @@ public interface OrganizationMemberRepository extends JpaRepository<Organization
     boolean existsByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
     long countByOrganizationId(UUID organizationId);
+
+    /** Phase 12: batch member counts for list views (avoids one count query per organization). */
+    @Query("""
+            select m.organizationId, count(m)
+            from OrganizationMember m
+            where m.organizationId in :organizationIds
+            group by m.organizationId
+            """)
+    List<Object[]> countByOrganizationIdInGrouped(@Param("organizationIds") Collection<UUID> organizationIds);
 
     void deleteByOrganizationId(UUID organizationId);
 

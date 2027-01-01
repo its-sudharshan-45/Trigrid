@@ -165,7 +165,7 @@ class JwtServiceTest {
                 "http://localhost:8080",
                 new CorsProperties(List.of("http://localhost:5173")),
                 new JwtProperties(secret, ttlMinutes, issuer),
-                new EncryptionProperties("", 1),
+                new EncryptionProperties("", 1, null),
                 new RateLimitProperties(true),
                 new AiProperties("", "", null, null, null, null));
     }

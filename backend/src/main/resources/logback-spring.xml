@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Phase 12: structured console logging for container deployments.
+  Every line carries the MDC traceId set by RequestTraceFilter (X-Request-Id),
+  so API responses, error envelopes, audit rows and log lines correlate by one ID.
+  No secrets are logged by pattern construction: messages are application-controlled
+  and credential values are never passed to log statements (see PHASE12_SECURITY_REVIEW.md).
+-->
+<configuration>
+    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="trigrid"/>
+    <springProperty scope="context" name="activeProfile" source="spring.profiles.active" defaultValue="default"/>
+
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} lvl=%level app=${appName} profile=${activeProfile} traceId=%X{traceId:-} thread=%thread[%logger{36}] msg=%msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.out</target>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <springProfile name="!prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+        <logger name="org.hibernate.SQL" level="WARN"/>
+        <logger name="org.springframework.web" level="INFO"/>
+    </springProfile>
+</configuration>
