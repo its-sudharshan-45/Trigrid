@@ -320,7 +320,6 @@ export const workflowEdgeSchema = z.object({
  */
 export const workflowDefinitionSchema: z.ZodType<
   WorkflowDefinition,
-  z.ZodTypeDef,
   unknown
 > = z.object({
   schemaVersion: z.literal(1),

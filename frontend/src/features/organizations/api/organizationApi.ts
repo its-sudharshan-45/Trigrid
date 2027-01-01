@@ -59,7 +59,9 @@ export type CreatedInvitation = z.infer<typeof createdInvitationSchema>;
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 
 function unwrap<T extends z.ZodTypeAny>(schema: T, payload: unknown): z.infer<T> {
-  const parsed = z.object({ success: z.literal(true), data: schema }).parse(payload);
+  const parsed = z.object({ success: z.literal(true), data: schema }).parse(payload) as {
+    data: z.infer<T>;
+  };
   return parsed.data;
 }
 
