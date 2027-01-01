@@ -6,7 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { TextAreaField } from '../../../components/ui/TextAreaField';
 import { TextField } from '../../../components/ui/TextField';
 import { extractApiError } from '../../../lib/apiErrors';
-import { useOrganizationStore } from '../../../stores/organizationStore';
+import { canViewAuditLog, useOrganizationStore } from '../../../stores/organizationStore';
 import {
   createOrganization,
   listMyInvitations,
@@ -143,6 +143,14 @@ export function OrganizationsPage() {
                   >
                     Settings
                   </Link>
+                  {canViewAuditLog(org.role ?? null) ? (
+                    <Link
+                      to={`/organizations/${org.id}/activity`}
+                      className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:border-slate-500"
+                    >
+                      Activity
+                    </Link>
+                  ) : null}
                 </div>
               </li>
             ))}

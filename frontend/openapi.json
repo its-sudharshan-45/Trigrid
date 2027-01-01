@@ -12,6 +12,9 @@
   "tags" : [ {
     "name" : "Organizations",
     "description" : "Organization, membership and invitation management"
+  }, {
+    "name" : "Audit",
+    "description" : "Organization audit log and activity feed (OWNER/ADMIN only)"
   } ],
   "paths" : {
     "/api/workflows/{id}" : {
@@ -1691,6 +1694,237 @@
         } ]
       }
     },
+    "/api/organizations/{organizationId}/audit-logs/{eventId}" : {
+      "get" : {
+        "tags" : [ "Audit" ],
+        "summary" : "Get one audit event in this organization (OWNER/ADMIN)",
+        "operationId" : "get_3",
+        "parameters" : [ {
+          "name" : "organizationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "eventId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuditEventResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/organizations/{organizationId}/audit-logs" : {
+      "get" : {
+        "tags" : [ "Audit" ],
+        "summary" : "List organization audit events (activity feed; OWNER/ADMIN)",
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "name" : "organizationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "actionType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION_CREATED", "ORGANIZATION_UPDATED", "ORGANIZATION_DELETED", "MEMBER_INVITED", "MEMBER_JOINED", "MEMBER_ROLE_CHANGED", "MEMBER_REMOVED", "MEMBER_LEFT", "INVITATION_CANCELLED", "INVITATION_REJECTED", "WORKFLOW_CREATED", "WORKFLOW_UPDATED", "WORKFLOW_DELETED", "WORKFLOW_ACTIVATED", "WORKFLOW_DEACTIVATED", "WORKFLOW_WEBHOOK_SECRET_ROTATED", "INTEGRATION_CREATED", "INTEGRATION_CONFIGURATION_UPDATED", "INTEGRATION_ACTIVATED", "INTEGRATION_DEACTIVATED", "INTEGRATION_DELETED", "CONNECTED_ACCOUNT_CONNECTED", "CONNECTED_ACCOUNT_DISCONNECTED", "EXECUTION_CANCEL_REQUESTED", "EXECUTION_RETRY_REQUESTED", "ACCESS_DENIED", "AUTHORIZATION_FAILURE" ]
+          }
+        }, {
+          "name" : "actorId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "resourceType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION", "ORGANIZATION_MEMBER", "ORGANIZATION_INVITATION", "WORKFLOW", "INTEGRATION", "CONNECTED_ACCOUNT", "EXECUTION" ]
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAuditEventResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/organizations/{organizationId}/activity" : {
+      "get" : {
+        "tags" : [ "Audit" ],
+        "summary" : "List organization audit events (activity feed; OWNER/ADMIN)",
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "name" : "organizationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "actionType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION_CREATED", "ORGANIZATION_UPDATED", "ORGANIZATION_DELETED", "MEMBER_INVITED", "MEMBER_JOINED", "MEMBER_ROLE_CHANGED", "MEMBER_REMOVED", "MEMBER_LEFT", "INVITATION_CANCELLED", "INVITATION_REJECTED", "WORKFLOW_CREATED", "WORKFLOW_UPDATED", "WORKFLOW_DELETED", "WORKFLOW_ACTIVATED", "WORKFLOW_DEACTIVATED", "WORKFLOW_WEBHOOK_SECRET_ROTATED", "INTEGRATION_CREATED", "INTEGRATION_CONFIGURATION_UPDATED", "INTEGRATION_ACTIVATED", "INTEGRATION_DEACTIVATED", "INTEGRATION_DELETED", "CONNECTED_ACCOUNT_CONNECTED", "CONNECTED_ACCOUNT_DISCONNECTED", "EXECUTION_CANCEL_REQUESTED", "EXECUTION_RETRY_REQUESTED", "ACCESS_DENIED", "AUTHORIZATION_FAILURE" ]
+          }
+        }, {
+          "name" : "actorId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "resourceType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION", "ORGANIZATION_MEMBER", "ORGANIZATION_INVITATION", "WORKFLOW", "INTEGRATION", "CONNECTED_ACCOUNT", "EXECUTION" ]
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAuditEventResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/organizations/{id}/members" : {
       "get" : {
         "tags" : [ "Organizations" ],
@@ -1838,7 +2072,7 @@
     "/api/integration-requests" : {
       "get" : {
         "tags" : [ "integration-request-controller" ],
-        "operationId" : "list_3",
+        "operationId" : "list_5",
         "parameters" : [ {
           "name" : "direction",
           "in" : "query",
@@ -1901,7 +2135,7 @@
     "/api/executions" : {
       "get" : {
         "tags" : [ "execution-controller" ],
-        "operationId" : "list_4",
+        "operationId" : "list_6",
         "parameters" : [ {
           "name" : "workflowId",
           "in" : "query",
@@ -1971,7 +2205,7 @@
     "/api/executions/{id}" : {
       "get" : {
         "tags" : [ "execution-controller" ],
-        "operationId" : "get_3",
+        "operationId" : "get_4",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -4333,6 +4567,103 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/OrganizationResponse"
+            }
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseAuditEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AuditEventResponse"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/PaginationMeta"
+          },
+          "error" : {
+            "$ref" : "#/components/schemas/ErrorDetail"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "AuditEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "organizationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "actorId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "actorEmail" : {
+            "type" : "string"
+          },
+          "actorDisplayName" : {
+            "type" : "string"
+          },
+          "actionType" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION_CREATED", "ORGANIZATION_UPDATED", "ORGANIZATION_DELETED", "MEMBER_INVITED", "MEMBER_JOINED", "MEMBER_ROLE_CHANGED", "MEMBER_REMOVED", "MEMBER_LEFT", "INVITATION_CANCELLED", "INVITATION_REJECTED", "WORKFLOW_CREATED", "WORKFLOW_UPDATED", "WORKFLOW_DELETED", "WORKFLOW_ACTIVATED", "WORKFLOW_DEACTIVATED", "WORKFLOW_WEBHOOK_SECRET_ROTATED", "INTEGRATION_CREATED", "INTEGRATION_CONFIGURATION_UPDATED", "INTEGRATION_ACTIVATED", "INTEGRATION_DEACTIVATED", "INTEGRATION_DELETED", "CONNECTED_ACCOUNT_CONNECTED", "CONNECTED_ACCOUNT_DISCONNECTED", "EXECUTION_CANCEL_REQUESTED", "EXECUTION_RETRY_REQUESTED", "ACCESS_DENIED", "AUTHORIZATION_FAILURE" ]
+          },
+          "resourceType" : {
+            "type" : "string",
+            "enum" : [ "ORGANIZATION", "ORGANIZATION_MEMBER", "ORGANIZATION_INVITATION", "WORKFLOW", "INTEGRATION", "CONNECTED_ACCOUNT", "EXECUTION" ]
+          },
+          "resourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "resourceName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "metadata" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "requestId" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "description" : "One persisted audit event (append-only; metadata is masked before storage)"
+      },
+      "ApiResponseListAuditEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AuditEventResponse"
             }
           },
           "pagination" : {

@@ -656,6 +656,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/organizations/{organizationId}/audit-logs/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one audit event in this organization (OWNER/ADMIN) */
+        get: operations["get_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organizations/{organizationId}/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List organization audit events (activity feed; OWNER/ADMIN) */
+        get: operations["list_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organizations/{organizationId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List organization audit events (activity feed; OWNER/ADMIN) */
+        get: operations["list_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/organizations/{id}/members": {
         parameters: {
             query?: never;
@@ -746,7 +797,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -762,7 +813,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -778,7 +829,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_3"];
+        get: operations["get_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1731,6 +1782,45 @@ export interface components {
         ApiResponseListOrganizationResponse: {
             success?: boolean;
             data?: components["schemas"]["OrganizationResponse"][];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        ApiResponseAuditEventResponse: {
+            success?: boolean;
+            data?: components["schemas"]["AuditEventResponse"];
+            pagination?: components["schemas"]["PaginationMeta"];
+            error?: components["schemas"]["ErrorDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+        };
+        /** @description One persisted audit event (append-only; metadata is masked before storage) */
+        AuditEventResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            actorId?: string;
+            actorEmail?: string;
+            actorDisplayName?: string;
+            /** @enum {string} */
+            actionType?: "ORGANIZATION_CREATED" | "ORGANIZATION_UPDATED" | "ORGANIZATION_DELETED" | "MEMBER_INVITED" | "MEMBER_JOINED" | "MEMBER_ROLE_CHANGED" | "MEMBER_REMOVED" | "MEMBER_LEFT" | "INVITATION_CANCELLED" | "INVITATION_REJECTED" | "WORKFLOW_CREATED" | "WORKFLOW_UPDATED" | "WORKFLOW_DELETED" | "WORKFLOW_ACTIVATED" | "WORKFLOW_DEACTIVATED" | "WORKFLOW_WEBHOOK_SECRET_ROTATED" | "INTEGRATION_CREATED" | "INTEGRATION_CONFIGURATION_UPDATED" | "INTEGRATION_ACTIVATED" | "INTEGRATION_DEACTIVATED" | "INTEGRATION_DELETED" | "CONNECTED_ACCOUNT_CONNECTED" | "CONNECTED_ACCOUNT_DISCONNECTED" | "EXECUTION_CANCEL_REQUESTED" | "EXECUTION_RETRY_REQUESTED" | "ACCESS_DENIED" | "AUTHORIZATION_FAILURE";
+            /** @enum {string} */
+            resourceType?: "ORGANIZATION" | "ORGANIZATION_MEMBER" | "ORGANIZATION_INVITATION" | "WORKFLOW" | "INTEGRATION" | "CONNECTED_ACCOUNT" | "EXECUTION";
+            /** Format: uuid */
+            resourceId?: string;
+            resourceName?: string;
+            description?: string;
+            metadata?: components["schemas"]["JsonNode"];
+            requestId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ApiResponseListAuditEventResponse: {
+            success?: boolean;
+            data?: components["schemas"]["AuditEventResponse"][];
             pagination?: components["schemas"]["PaginationMeta"];
             error?: components["schemas"]["ErrorDetail"];
             /** Format: date-time */
@@ -3362,6 +3452,91 @@ export interface operations {
             };
         };
     };
+    get_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAuditEventResponse"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                actionType?: "ORGANIZATION_CREATED" | "ORGANIZATION_UPDATED" | "ORGANIZATION_DELETED" | "MEMBER_INVITED" | "MEMBER_JOINED" | "MEMBER_ROLE_CHANGED" | "MEMBER_REMOVED" | "MEMBER_LEFT" | "INVITATION_CANCELLED" | "INVITATION_REJECTED" | "WORKFLOW_CREATED" | "WORKFLOW_UPDATED" | "WORKFLOW_DELETED" | "WORKFLOW_ACTIVATED" | "WORKFLOW_DEACTIVATED" | "WORKFLOW_WEBHOOK_SECRET_ROTATED" | "INTEGRATION_CREATED" | "INTEGRATION_CONFIGURATION_UPDATED" | "INTEGRATION_ACTIVATED" | "INTEGRATION_DEACTIVATED" | "INTEGRATION_DELETED" | "CONNECTED_ACCOUNT_CONNECTED" | "CONNECTED_ACCOUNT_DISCONNECTED" | "EXECUTION_CANCEL_REQUESTED" | "EXECUTION_RETRY_REQUESTED" | "ACCESS_DENIED" | "AUTHORIZATION_FAILURE";
+                actorId?: string;
+                resourceType?: "ORGANIZATION" | "ORGANIZATION_MEMBER" | "ORGANIZATION_INVITATION" | "WORKFLOW" | "INTEGRATION" | "CONNECTED_ACCOUNT" | "EXECUTION";
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAuditEventResponse"];
+                };
+            };
+        };
+    };
+    list_4: {
+        parameters: {
+            query?: {
+                actionType?: "ORGANIZATION_CREATED" | "ORGANIZATION_UPDATED" | "ORGANIZATION_DELETED" | "MEMBER_INVITED" | "MEMBER_JOINED" | "MEMBER_ROLE_CHANGED" | "MEMBER_REMOVED" | "MEMBER_LEFT" | "INVITATION_CANCELLED" | "INVITATION_REJECTED" | "WORKFLOW_CREATED" | "WORKFLOW_UPDATED" | "WORKFLOW_DELETED" | "WORKFLOW_ACTIVATED" | "WORKFLOW_DEACTIVATED" | "WORKFLOW_WEBHOOK_SECRET_ROTATED" | "INTEGRATION_CREATED" | "INTEGRATION_CONFIGURATION_UPDATED" | "INTEGRATION_ACTIVATED" | "INTEGRATION_DEACTIVATED" | "INTEGRATION_DELETED" | "CONNECTED_ACCOUNT_CONNECTED" | "CONNECTED_ACCOUNT_DISCONNECTED" | "EXECUTION_CANCEL_REQUESTED" | "EXECUTION_RETRY_REQUESTED" | "ACCESS_DENIED" | "AUTHORIZATION_FAILURE";
+                actorId?: string;
+                resourceType?: "ORGANIZATION" | "ORGANIZATION_MEMBER" | "ORGANIZATION_INVITATION" | "WORKFLOW" | "INTEGRATION" | "CONNECTED_ACCOUNT" | "EXECUTION";
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListAuditEventResponse"];
+                };
+            };
+        };
+    };
     members: {
         parameters: {
             query?: never;
@@ -3470,7 +3645,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_5: {
         parameters: {
             query?: {
                 direction?: string;
@@ -3496,7 +3671,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_6: {
         parameters: {
             query?: {
                 workflowId?: string;
@@ -3523,7 +3698,7 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    get_4: {
         parameters: {
             query?: never;
             header?: never;
