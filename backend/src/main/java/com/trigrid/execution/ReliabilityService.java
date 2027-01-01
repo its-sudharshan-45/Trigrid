@@ -6,8 +6,12 @@ import com.trigrid.execution.dto.ExecutionAttemptResponse;
 import com.trigrid.execution.dto.ExecutionPage;
 import com.trigrid.execution.dto.ExecutionSummaryResponse;
 import com.trigrid.execution.dto.ReliabilityStatsResponse;
+import com.trigrid.common.port.AuditRecorderPort;
 import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.AuditActionType;
+import com.trigrid.common.security.AuditResourceType;
 import com.trigrid.common.security.OrganizationPermission;
+import java.util.Map;
 import com.trigrid.execution.dto.StepAttemptResponse;
 import com.trigrid.workflow.Workflow;
 import com.trigrid.workflow.WorkflowRepository;
@@ -45,6 +49,34 @@ public class ReliabilityService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkflowRepository(WorkflowRepository workflowRepository) {
         this.workflowRepository = workflowRepository;
+    }
+
+    /** Phase 11: optional in unit tests (null = no audit recording). */
+    private AuditRecorderPort auditRecorderPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditRecorderPort(AuditRecorderPort auditRecorderPort) {
+        this.auditRecorderPort = auditRecorderPort;
+    }
+
+    /** Phase 11: organization of an execution, derived via its workflow (as in Phase 10 scoping). */
+    private UUID organizationIdOf(Execution execution) {
+        if (execution == null || workflowRepository == null) {
+            return null;
+        }
+        return workflowRepository.findById(execution.getWorkflowId())
+                .map(Workflow::getOrganizationId)
+                .orElse(null);
+    }
+
+    private void recordExecutionAudit(
+            UUID actorId, Execution execution, AuditActionType action, Map<String, Object> metadata) {
+        if (auditRecorderPort != null && execution != null) {
+            auditRecorderPort.record(AuditRecorderPort.AuditEventCommand.of(
+                    actorId, organizationIdOf(execution), action,
+                    AuditResourceType.EXECUTION, execution.getId(), null)
+                    .withMetadata(metadata));
+        }
     }
 
     public ReliabilityService(
@@ -122,6 +154,9 @@ public class ReliabilityService {
     public Execution cancel(UUID ownerId, UUID executionId) {
         requireAccessible(ownerId, executionId, OrganizationPermission.EXECUTE_WORKFLOWS);
         Execution result = lifecycleService.requestCancellation(executionId);
+        recordExecutionAudit(ownerId, result, AuditActionType.EXECUTION_CANCEL_REQUESTED,
+                Map.of("workflowId", String.valueOf(result.getWorkflowId()),
+                        "status", result.getStatus() == null ? "" : result.getStatus().name()));
         log.info("execution cancel requested via API executionId={}", executionId);
         return result;
     }
@@ -139,6 +174,10 @@ public class ReliabilityService {
         if (!creation.duplicate()) {
             jobQueue.enqueue(new ExecutionJob(creation.executionId(), 1));
         }
+        recordExecutionAudit(ownerId, original, AuditActionType.EXECUTION_RETRY_REQUESTED,
+                Map.of("workflowId", String.valueOf(original.getWorkflowId()),
+                        "newExecutionId", String.valueOf(creation.executionId()),
+                        "duplicate", creation.duplicate()));
         log.info("manual retry created executionId={} retryOf={}", creation.executionId(), executionId);
         return creation;
     }

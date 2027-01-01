@@ -5,8 +5,11 @@ import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.FieldViolation;
 import com.trigrid.common.exception.TrigridException;
 import com.trigrid.common.exception.ValidationException;
+import com.trigrid.common.port.AuditRecorderPort;
 import com.trigrid.common.port.OrganizationAccessPort;
 import com.trigrid.common.port.WebhookSecretPort;
+import com.trigrid.common.security.AuditActionType;
+import com.trigrid.common.security.AuditResourceType;
 import com.trigrid.common.security.OrganizationContextHolder;
 import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.workflow.WorkflowValidator.ValidationError;
@@ -88,6 +91,24 @@ public class WorkflowService {
         this.organizationAccessPort = organizationAccessPort;
     }
 
+    /** Phase 11: optional in unit tests (null = no audit recording). */
+    private AuditRecorderPort auditRecorderPort;
+
+    @Autowired(required = false)
+    public void setAuditRecorderPort(AuditRecorderPort auditRecorderPort) {
+        this.auditRecorderPort = auditRecorderPort;
+    }
+
+    private void recordWorkflowAudit(
+            UUID actorId, Workflow workflow, AuditActionType action, Map<String, Object> metadata) {
+        if (auditRecorderPort != null && workflow != null) {
+            auditRecorderPort.record(AuditRecorderPort.AuditEventCommand.of(
+                    actorId, workflow.getOrganizationId(), action,
+                    AuditResourceType.WORKFLOW, workflow.getId(), workflow.getName())
+                    .withMetadata(metadata));
+        }
+    }
+
     public WorkflowService(
             WorkflowRepository workflowRepository,
             WorkflowVersionRepository workflowVersionRepository,
@@ -156,6 +177,7 @@ public class WorkflowService {
                     ErrorCode.WORKFLOW_NAME_TAKEN, ErrorCode.WORKFLOW_NAME_TAKEN.defaultMessage(), ex);
         }
 
+        recordWorkflowAudit(ownerId, saved, AuditActionType.WORKFLOW_CREATED, Map.of("version", 1));
         log.info("Workflow created workflowId={} ownerId={}", saved.getId(), ownerId);
         WorkflowCreatedResponse.WebhookInfo webhook = issuedWebhook
                 .map(webhookInfo ->
@@ -243,6 +265,8 @@ public class WorkflowService {
                         && workflow.getActiveVersion() != null
                 ? workflow.getActiveVersion().getDefinition()
                 : definitionJson;
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_UPDATED,
+                Map.of("version", nextVersionNumber));
         log.info(
                 "Workflow updated workflowId={} version={} ownerId={}",
                 workflowId,
@@ -306,6 +330,8 @@ public class WorkflowService {
         workflowTriggerManager.activate(workflow, version.getDefinition(), clock.instant());
         String issuedSecret = provisionWebhookSecretIfRequired(workflow, ownerId);
         workflowRepository.saveAndFlush(workflow);
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_ACTIVATED,
+                Map.of("version", version.getVersionNumber()));
         log.info(
                 "Workflow activated workflowId={} version={} ownerId={}",
                 workflowId,
@@ -348,6 +374,8 @@ public class WorkflowService {
         WebhookTokenService.GeneratedToken generated = webhookTokenService.generate();
         trigger.updateWebhookCredentials(generated.tokenHash(), trigger.getWebhookSecretEnc());
         workflowRepository.saveAndFlush(workflow);
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_WEBHOOK_SECRET_ROTATED,
+                Map.of("credentialType", "TOKEN"));
         log.info("Webhook token rotated workflowId={} ownerId={}", workflowId, ownerId);
         return new RotateWebhookTokenResponse(webhookTokenService.webhookUrl(generated.token()), true);
     }
@@ -363,6 +391,8 @@ public class WorkflowService {
                 webhookSecretPort.provision(workflow.getId(), ownerId);
         trigger.updateWebhookCredentials(trigger.getWebhookTokenHash(), generated.encrypted());
         workflowRepository.saveAndFlush(workflow);
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_WEBHOOK_SECRET_ROTATED,
+                Map.of("credentialType", "SECRET"));
         log.info("Webhook secret rotated workflowId={} ownerId={}", workflowId, ownerId);
         return new RotateWebhookSecretResponse(generated.plaintext(), true);
     }
@@ -416,6 +446,7 @@ public class WorkflowService {
         Integer activeVersion = workflow.getActiveVersion() == null
                 ? null
                 : workflow.getActiveVersion().getVersionNumber();
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_DEACTIVATED, Map.of());
         log.info("Workflow deactivated workflowId={} ownerId={}", workflowId, ownerId);
         return new WorkflowStatusResponse(workflow.getId(), workflow.getStatus(), activeVersion);
     }
@@ -542,6 +573,7 @@ public class WorkflowService {
             trigger.disable();
         }
         workflowRepository.saveAndFlush(workflow);
+        recordWorkflowAudit(ownerId, workflow, AuditActionType.WORKFLOW_DELETED, Map.of());
         log.info("Workflow soft-deleted workflowId={} ownerId={}", workflowId, ownerId);
     }
 
@@ -720,10 +752,15 @@ public class WorkflowService {
                 new ArrayList<>(workflowVersionRepository.findOwnedVersionsForWorkflows(workflowIds, ownerId));
         if (organizationAccessPort != null) {
             // Phase 10: include versions of organization workflows owned by teammates.
-            workflows.stream()
+            // Phase 12: one batch query for all teammate workflows (was one query per workflow).
+            List<UUID> teammateWorkflowIds = workflows.stream()
                     .filter(w -> !ownerId.equals(w.getOwnerId()))
-                    .forEach(w -> versions.addAll(
-                            workflowVersionRepository.findByWorkflowIdAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(w.getId())));
+                    .map(Workflow::getId)
+                    .toList();
+            if (!teammateWorkflowIds.isEmpty()) {
+                versions.addAll(workflowVersionRepository
+                        .findByWorkflowIdInAndWorkflowDeletedAtIsNullOrderByVersionNumberDesc(teammateWorkflowIds));
+            }
         }
         Map<UUID, List<WorkflowVersion>> byWorkflow = new HashMap<>();
         for (WorkflowVersion version : versions) {

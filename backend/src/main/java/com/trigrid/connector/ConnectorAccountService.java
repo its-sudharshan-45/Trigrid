@@ -6,8 +6,11 @@ import com.trigrid.action.NonRetryableActionException;
 import com.trigrid.action.RetryableActionException;
 import com.trigrid.common.exception.ErrorCode;
 import com.trigrid.common.exception.TrigridException;
+import com.trigrid.common.port.AuditRecorderPort;
 import com.trigrid.common.port.ConnectedAccountOwnershipPort;
 import com.trigrid.common.port.OrganizationAccessPort;
+import com.trigrid.common.security.AuditActionType;
+import com.trigrid.common.security.AuditResourceType;
 import com.trigrid.common.security.OrganizationContextHolder;
 import com.trigrid.common.security.OrganizationPermission;
 import com.trigrid.common.port.ConnectedAccountUsagePort;
@@ -51,6 +54,14 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
     @Autowired(required = false)
     public void setOrganizationAccessPort(OrganizationAccessPort organizationAccessPort) {
         this.organizationAccessPort = organizationAccessPort;
+    }
+
+    /** Phase 11: optional in unit tests (null = no audit recording). */
+    private AuditRecorderPort auditRecorderPort;
+
+    @Autowired(required = false)
+    public void setAuditRecorderPort(AuditRecorderPort auditRecorderPort) {
+        this.auditRecorderPort = auditRecorderPort;
     }
 
     @Autowired
@@ -194,8 +205,19 @@ public class ConnectorAccountService implements ConnectedAccountOwnershipPort {
             log.warn("OAuth revoke on disconnect failed accountId={} errorType={}",
                     accountId, ex.getClass().getSimpleName());
         }
+        String displayName = account.getDisplayName();
+        UUID organizationId = account.getOrganizationId();
+        OAuthProvider provider = account.getProvider();
         repository.delete(account);
         repository.flush();
+        if (auditRecorderPort != null) {
+            auditRecorderPort.record(AuditRecorderPort.AuditEventCommand.of(
+                    ownerId, organizationId, AuditActionType.CONNECTED_ACCOUNT_DISCONNECTED,
+                    AuditResourceType.CONNECTED_ACCOUNT, accountId,
+                    displayName != null && !displayName.isBlank() ? displayName
+                            : provider == null ? null : provider.name())
+                    .withMetadata(Map.of("provider", provider == null ? "" : provider.name())));
+        }
         log.info("Connected account disconnected accountId={} ownerId={} provider={}",
                 accountId, ownerId, account.getProvider());
     }
