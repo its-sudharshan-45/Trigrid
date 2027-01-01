@@ -1,0 +1,7 @@
+target/
+.git
+*.md
+Dockerfile
+.dockerignore
+.idea/
+*.iml

@@ -1,0 +1,20 @@
+# Phase 12: weekly dependency updates for the stacks CI already builds.
+# Updates arrive as pull requests and must pass the full CI gate before merge;
+# nothing is auto-merged and no production deploy is triggered by them.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
