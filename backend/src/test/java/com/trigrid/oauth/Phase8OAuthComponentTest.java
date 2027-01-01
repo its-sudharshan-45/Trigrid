@@ -30,7 +30,7 @@ class Phase8OAuthComponentTest {
 
     private CredentialEncryptionService encryption() {
         return new CredentialEncryptionService(new TrigridProperties(null, null, null, null,
-                new TrigridProperties.EncryptionProperties(KEY_B64, 1), null, null), new SecureRandom());
+                new TrigridProperties.EncryptionProperties(KEY_B64, 1, null), null, null), new SecureRandom());
     }
 
     private ConnectedAccount account(UUID owner, CredentialEncryptionService enc, Instant expiresAt, boolean withRefresh) {

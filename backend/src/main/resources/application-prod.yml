@@ -19,6 +19,7 @@ trigrid:
     secret: ${TRIGRID_JWT_SECRET}
   encryption:
     key: ${TRIGRID_ENCRYPTION_KEY}
+    previous-key: ${TRIGRID_ENCRYPTION_PREVIOUS_KEY:}
   cors:
     allowed-origins: ${TRIGRID_CORS_ORIGINS}
   public-base-url: ${TRIGRID_PUBLIC_BASE_URL}

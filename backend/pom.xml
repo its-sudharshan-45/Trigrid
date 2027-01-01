@@ -13,7 +13,7 @@
 
     <groupId>com.trigrid</groupId>
     <artifactId>trigrid-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>Trigrid Backend</name>
     <description>Trigrid workflow automation platform backend (modular monolith)</description>
 
