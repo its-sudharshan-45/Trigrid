@@ -5,7 +5,10 @@ import io.jsonwebtoken.io.Decoders;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.Cipher;
@@ -29,6 +32,8 @@ public class CredentialEncryptionService {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
 
     private final SecretKeySpec key;
+    /** Prior key retained for decrypt-only during rotation (Phase 12); empty when unset. */
+    private final List<SecretKeySpec> decryptKeys;
     private final int keyVersion;
     private final SecureRandom secureRandom;
 
@@ -54,6 +59,22 @@ public class CredentialEncryptionService {
         }
         this.key = new SecretKeySpec(keyBytes, "AES");
         this.keyVersion = encryption.keyVersion();
+        List<SecretKeySpec> keys = new ArrayList<>();
+        keys.add(this.key);
+        if (encryption.previousKey() != null && !encryption.previousKey().isBlank()) {
+            byte[] previousBytes;
+            try {
+                previousBytes = Decoders.BASE64.decode(encryption.previousKey().trim());
+            } catch (RuntimeException ex) {
+                throw new IllegalStateException(
+                        "TRIGRID_ENCRYPTION_PREVIOUS_KEY is not valid Base64.", ex);
+            }
+            if (previousBytes.length != 32) {
+                throw new IllegalStateException("TRIGRID_ENCRYPTION_PREVIOUS_KEY must be 32 bytes.");
+            }
+            keys.add(new SecretKeySpec(previousBytes, "AES"));
+        }
+        this.decryptKeys = Collections.unmodifiableList(keys);
     }
 
     public int currentKeyVersion() {
@@ -106,12 +127,25 @@ public class CredentialEncryptionService {
             }
             byte[] iv = new byte[IV_BYTES];
             System.arraycopy(combined, 0, iv, 0, IV_BYTES);
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(aadContext.getBytes(StandardCharsets.UTF_8));
-            byte[] plaintext = cipher.doFinal(combined, IV_BYTES, combined.length - IV_BYTES);
-            return new String(plaintext, StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException | IllegalArgumentException ex) {
+            // Phase 12 rotation: try the current key first, then the retained prior key.
+            // AES-GCM tag verification makes a wrong-key attempt fail closed, so falling
+            // back cannot silently return wrong plaintext.
+            GeneralSecurityException lastFailure = null;
+            for (SecretKeySpec decryptKey : decryptKeys) {
+                try {
+                    Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                    cipher.init(Cipher.DECRYPT_MODE, decryptKey, new GCMParameterSpec(TAG_BITS, iv));
+                    cipher.updateAAD(aadContext.getBytes(StandardCharsets.UTF_8));
+                    byte[] plaintext = cipher.doFinal(combined, IV_BYTES, combined.length - IV_BYTES);
+                    return new String(plaintext, StandardCharsets.UTF_8);
+                } catch (GeneralSecurityException ex) {
+                    lastFailure = ex;
+                }
+            }
+            throw new IllegalStateException("Credential could not be decrypted.", lastFailure);
+        } catch (IllegalStateException ex) {
+            throw ex;
+        } catch (IllegalArgumentException ex) {
             throw new IllegalStateException("Credential could not be decrypted.");
         }
     }

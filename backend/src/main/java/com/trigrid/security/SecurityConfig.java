@@ -48,6 +48,23 @@ public class SecurityConfig {
 
         return http
                 .csrf(AbstractHttpConfigurer::disable)
+                // Phase 12: explicit hardening headers (previously Spring defaults only).
+                // This chain serves a JSON API (plus local-only Swagger UI), so a strict
+                // self-only CSP is safe and frame embedding is denied everywhere.
+                .headers(headers -> {
+                    headers.frameOptions(frame -> frame.deny());
+                    headers.contentTypeOptions(contentType -> {});
+                    headers.httpStrictTransportSecurity(hsts -> hsts
+                            .includeSubDomains(true)
+                            .maxAgeInSeconds(31_536_000L));
+                    headers.referrerPolicy(referrer -> referrer
+                            .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
+                                    .ReferrerPolicy.SAME_ORIGIN));
+                    headers.permissionsPolicy(permissions -> permissions
+                            .policy("camera=(), microphone=(), geolocation=()"));
+                    headers.contentSecurityPolicy(csp -> csp
+                            .policyDirectives("default-src 'self'; frame-ancestors 'none'"));
+                })
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
