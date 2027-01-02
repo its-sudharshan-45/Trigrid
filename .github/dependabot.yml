@@ -8,11 +8,22 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # Spring Boot major upgrades (e.g. 3.x -> 4.x) need a dedicated, tested
+    # migration PR (springdoc and other pins must move together); keep
+    # Dependabot to patch/minor updates.
+    ignore:
+      - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
+        versions: [">=4"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # Tailwind v4 replaces the v3 PostCSS/config setup wholesale; it needs a
+    # dedicated migration, not a routine weekly bump.
+    ignore:
+      - dependency-name: "tailwindcss"
+        versions: [">=4"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

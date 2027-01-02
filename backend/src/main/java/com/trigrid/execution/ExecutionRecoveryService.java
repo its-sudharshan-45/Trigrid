@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,6 +25,9 @@ import org.springframework.transaction.TransactionDefinition;
 @Slf4j
 @Service
 public class ExecutionRecoveryService {
+
+    /** Max rows processed per recovery category per sweep (next sweep continues). */
+    static final int RECOVERY_BATCH_SIZE = 200;
 
     /** Node types safe to replay after a crash (idempotent or provider-keyed). */
     public static final Set<String> SAFE_REPLAY_TYPES = Set.of(
@@ -72,8 +76,11 @@ public class ExecutionRecoveryService {
             int reclaimedTasks = taskService.reclaimExpiredClaims();
             if (reclaimedTasks > 0) log.info("recovery reclaimed expired tasks count={}", reclaimedTasks);
 
-            // Stale PENDING with no durable task (e.g. crash between create and schedule in old flow)
-            for (Execution e : executionRepository.findStalePending(now.minusSeconds(10))) {
+            // Stale PENDING with no durable task (e.g. crash between create and schedule in old flow).
+            // Bounded: a large backlog must not be loaded (or processed) all at
+            // once on the scheduler thread; the next sweep picks up the rest.
+            var sweepPage = PageRequest.of(0, RECOVERY_BATCH_SIZE);
+            for (Execution e : executionRepository.findStalePending(now.minusSeconds(10), sweepPage)) {
                 try {
                     requiresNew.executeWithoutResult(s -> taskService.scheduleExecute(e.getId()));
                     log.info("recovery rescheduled stale pending executionId={}", e.getId());
@@ -83,7 +90,7 @@ public class ExecutionRecoveryService {
             }
 
             // Due retries whose task was lost
-            for (Execution e : executionRepository.findDueRetries(now)) {
+            for (Execution e : executionRepository.findDueRetries(now, sweepPage)) {
                 try {
                     requiresNew.executeWithoutResult(s -> taskService.scheduleRetry(
                             e.getId(), e.getNextRetryAt(), e.getCurrentAttempt() + 1));
@@ -93,7 +100,7 @@ public class ExecutionRecoveryService {
             }
 
             // Expired-lease RUNNING executions
-            for (Execution e : executionRepository.findExpiredLeaseRunning(now)) {
+            for (Execution e : executionRepository.findExpiredLeaseRunning(now, sweepPage)) {
                 recoverOne(e.getId(), now);
             }
         } catch (RuntimeException ex) {

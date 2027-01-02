@@ -8,9 +8,12 @@ import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Phase 7: best-effort recording of inbound/outbound integration requests.
@@ -30,32 +33,55 @@ public class IntegrationRequestRecorder {
 
     private final IntegrationRequestRepository repository;
     private final SensitiveJsonMasker masker;
+    private final TransactionTemplate requiresNew;
 
     public IntegrationRequestRecorder(
             IntegrationRequestRepository repository, SensitiveJsonMasker masker) {
-        this.repository = repository;
-        this.masker = masker;
+        this(repository, masker, null);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Autowired
+    public IntegrationRequestRecorder(
+            IntegrationRequestRepository repository,
+            SensitiveJsonMasker masker,
+            PlatformTransactionManager transactionManager) {
+        this.repository = repository;
+        this.masker = masker;
+        this.requiresNew = transactionManager == null ? null : new TransactionTemplate(transactionManager);
+        if (this.requiresNew != null) {
+            this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
+    }
+
     public void record(IntegrationRequestRecord raw) {
         record(raw, null);
     }
 
     /** Phase 8: record a connector call against its connected account. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(IntegrationRequestRecord raw, java.util.UUID connectedAccountId) {
         if (raw == null || raw.ownerId() == null) {
             return;
         }
+        // The write runs in its own REQUIRES_NEW transaction and the catch is
+        // OUTSIDE it: catching a flush failure inside a @Transactional method
+        // would leave that transaction rollback-only, and the commit would
+        // then surface UnexpectedRollbackException to the caller — breaking
+        // the "recording never breaks execution" contract above.
         try {
-            IntegrationRequestRecord safe = sanitize(raw);
-            IntegrationRequest entity = new IntegrationRequest(safe);
-            entity.setConnectedAccountId(connectedAccountId);
-            repository.saveAndFlush(entity);
+            Runnable write = () -> {
+                IntegrationRequestRecord safe = sanitize(raw);
+                IntegrationRequest entity = new IntegrationRequest(safe);
+                entity.setConnectedAccountId(connectedAccountId);
+                repository.saveAndFlush(entity);
+            };
+            if (requiresNew != null) {
+                requiresNew.executeWithoutResult(status -> write.run());
+            } else {
+                write.run();
+            }
         } catch (RuntimeException ex) {
-            log.warn("Failed to record integration request kind={} ownerId={}",
-                    raw == null ? null : raw.kind(), raw == null ? null : raw.ownerId());
+            log.warn("Failed to record integration request kind={} ownerId={} errorType={}",
+                    raw.kind(), raw.ownerId(), ex.getClass().getSimpleName());
         }
     }
 

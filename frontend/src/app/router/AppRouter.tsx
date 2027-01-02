@@ -3,22 +3,15 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '../layout/AppLayout';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { PublicOnlyRoute } from '../routes/PublicOnlyRoute';
+import { ErrorBoundary } from './ErrorBoundary';
 import { GoogleCallbackPage } from '../../features/auth/pages/GoogleCallbackPage';
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { RegisterPage } from '../../features/auth/pages/RegisterPage';
-import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
-import { ExecutionsPage } from '../../features/executions/pages/ExecutionsPage';
-import { AcceptInvitationPage } from '../../features/organizations/pages/AcceptInvitationPage';
-import { OrganizationSettingsPage } from '../../features/organizations/pages/OrganizationSettingsPage';
-import { OrganizationsPage } from '../../features/organizations/pages/OrganizationsPage';
-import { TeamPage } from '../../features/organizations/pages/TeamPage';
-import { SettingsPage } from '../../features/profile/pages/SettingsPage';
-import { WorkflowsPage } from '../../features/workflows/pages/WorkflowsPage';
 import { useAuthStore } from '../../stores/authStore';
 
-// Phase 12: route-level code splitting for the heaviest pages (editor pulls in
-// React Flow; AI/integrations/activity are large feature bundles). The login
-// entry path stays in the initial chunk so first paint is never blocked.
+// Route-level code splitting: every authenticated page (and the invitation
+// acceptance page) loads on demand so the initial chunk stays small. The
+// login entry path stays eager so first paint is never blocked.
 const WorkflowEditorPage = lazy(() =>
   import('../../features/editor/pages/WorkflowEditorPage').then((m) => ({ default: m.WorkflowEditorPage })),
 );
@@ -38,6 +31,38 @@ const IntegrationsPage = lazy(() =>
 const ActivityPage = lazy(() =>
   import('../../features/organizations/pages/ActivityPage').then((m) => ({ default: m.ActivityPage })),
 );
+const DashboardPage = lazy(() =>
+  import('../../features/dashboard/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const ExecutionsPage = lazy(() =>
+  import('../../features/executions/pages/ExecutionsPage').then((m) => ({
+    default: m.ExecutionsPage,
+  })),
+);
+const WorkflowsPage = lazy(() =>
+  import('../../features/workflows/pages/WorkflowsPage').then((m) => ({ default: m.WorkflowsPage })),
+);
+const OrganizationsPage = lazy(() =>
+  import('../../features/organizations/pages/OrganizationsPage').then((m) => ({
+    default: m.OrganizationsPage,
+  })),
+);
+const TeamPage = lazy(() =>
+  import('../../features/organizations/pages/TeamPage').then((m) => ({ default: m.TeamPage })),
+);
+const OrganizationSettingsPage = lazy(() =>
+  import('../../features/organizations/pages/OrganizationSettingsPage').then((m) => ({
+    default: m.OrganizationSettingsPage,
+  })),
+);
+const AcceptInvitationPage = lazy(() =>
+  import('../../features/organizations/pages/AcceptInvitationPage').then((m) => ({
+    default: m.AcceptInvitationPage,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import('../../features/profile/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 function RouteFallback() {
   return <div role="status">Loading…</div>;
@@ -53,6 +78,7 @@ function RootRedirect() {
 
 export function AppRouter() {
   return (
+    <ErrorBoundary>
     <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" element={<RootRedirect />} />
@@ -86,5 +112,6 @@ export function AppRouter() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }

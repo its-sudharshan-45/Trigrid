@@ -31,6 +31,20 @@ jobs:
           cache: maven
       - name: Build and test backend (unit + Testcontainers integration, real Flyway)
         run: mvn -B verify
+      # docs/sql phase5-8 files are byte-identical manual-run copies of their
+      # Flyway migrations (used for the Supabase SQL Editor path); fail if a
+      # future edit changes only one side. Phase 10-12 docs copies carry extra
+      # verification/rollback comments by design and are excluded.
+      - name: Check docs/sql migration twins are in sync
+        working-directory: ${{ github.workspace }}
+        run: |
+          for pair in \
+            "docs/sql/phase5_reliability.sql:backend/src/main/resources/db/migration/V8__phase5_reliability.sql" \
+            "docs/sql/phase6_advanced_workflows.sql:backend/src/main/resources/db/migration/V9__phase6_advanced_workflows.sql" \
+            "docs/sql/phase7_external_integrations.sql:backend/src/main/resources/db/migration/V10__phase7_external_integrations.sql" \
+            "docs/sql/phase8_oauth_connectors.sql:backend/src/main/resources/db/migration/V11__phase8_oauth_connectors.sql"; do
+            cmp "${pair%%:*}" "${pair#*:}"
+          done
 
   frontend:
     runs-on: ubuntu-latest
@@ -69,3 +83,10 @@ jobs:
         run: docker build -t trigrid-backend:ci backend/
       - name: Build frontend image
         run: docker build -t trigrid-frontend:ci frontend/
+      # The prod compose file must at least render with a dummy env file;
+      # this guards the env_file/ports/build-arg wiring (no boot, no secrets).
+      - name: Validate production compose topology
+        run: |
+          printf 'TRIGRID_DB_URL=jdbc:postgresql://localhost:5432/trigrid\nTRIGRID_DB_USER=ci\nTRIGRID_DB_PASSWORD=ci\nTRIGRID_JWT_SECRET=ci-dummy-not-a-secret-0000000000\nTRIGRID_ENCRYPTION_KEY=ci-dummy-not-a-secret-0000000000\nTRIGRID_FRONTEND_PORT=8080\n' > .env.prod
+          docker compose -f docker-compose.prod.yml --env-file .env.prod config -q
+          rm -f .env.prod

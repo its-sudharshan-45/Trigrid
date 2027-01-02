@@ -42,13 +42,6 @@ export async function listIntegrations(): Promise<Integration[]> {
   return integrationListResponseSchema.parse(response.data).data;
 }
 
-export async function getIntegration(integrationId: string): Promise<Integration> {
-  const response = await apiClient.get<unknown>(
-    `/integrations/${encodeURIComponent(integrationId)}`,
-  );
-  return integrationResponseSchema.parse(response.data).data;
-}
-
 export async function createIntegration(input: IntegrationInput): Promise<Integration> {
   const response = await apiClient.post<unknown>('/integrations', input);
   return integrationResponseSchema.parse(response.data).data;

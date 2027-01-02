@@ -7,7 +7,6 @@
 
 # Backend (Maven / Java)
 backend/target/
-!.mvn/wrapper/maven-wrapper.jar
 *.log
 
 # Frontend (Node / Vite)
@@ -15,6 +14,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/test-results/
+frontend/playwright-report/
 *.tsbuildinfo
 coverage/
 

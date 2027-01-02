@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DurableTaskService {
 
+    /** Max expired claims reclaimed per recovery sweep (next sweep continues). */
+    static final int RECLAIM_BATCH_SIZE = 200;
+
     public static final String WORKER_ID = ExecutionLifecycleService.WORKER_ID;
 
     private final ExecutionTaskRepository repository;
@@ -80,9 +83,6 @@ public class DurableTaskService {
     @Transactional
     public void reschedule(UUID taskId, Instant when, String error) {
         repository.findById(taskId).ifPresent(t -> {
-            if (error != null) {
-                // keep lastError visible via FAILED->PENDING transition fields available on entity
-            }
             t.reschedule(when);
             repository.save(t);
         });
@@ -97,7 +97,8 @@ public class DurableTaskService {
     public int reclaimExpiredClaims() {
         Instant now = clock.instant();
         int n = 0;
-        for (ExecutionTask t : repository.findExpiredClaims(now)) {
+        for (ExecutionTask t : repository.findExpiredClaims(
+                now, org.springframework.data.domain.PageRequest.of(0, RECLAIM_BATCH_SIZE))) {
             t.reschedule(now);
             repository.save(t);
             n++;

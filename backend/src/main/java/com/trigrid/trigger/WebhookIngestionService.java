@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  * deduplication windows, per-token rate limiting, and request-history
  * recording. Error precedence for POST is unchanged from earlier phases.
  */
+@Slf4j
 @Service
 public class WebhookIngestionService {
 
@@ -109,7 +111,24 @@ public class WebhookIngestionService {
             String signature,
             Map<String, java.util.List<String>> headers,
             JsonNode query,
-            String rawQueryString) {}
+            String rawQueryString,
+            String clientIp) {
+
+        /** Back-compat constructor without a client IP (tests / older callers). */
+        public WebhookDelivery(
+                String method,
+                byte[] body,
+                String contentType,
+                String eventId,
+                String timestamp,
+                String signature,
+                Map<String, java.util.List<String>> headers,
+                JsonNode query,
+                String rawQueryString) {
+            this(method, body, contentType, eventId, timestamp, signature, headers, query,
+                    rawQueryString, null);
+        }
+    }
 
     /**
      * Reads at most {@code maxPayloadBytes + 1} bytes so an oversized body is
@@ -170,6 +189,15 @@ public class WebhookIngestionService {
                 : body;
         JsonNode queryNode = delivery.query() == null ? JsonNodeFactory.instance.objectNode() : delivery.query();
 
+        // Per-caller-IP limiting runs before any body parsing or token lookup,
+        // so floods of invalid tokens/malformed bodies are throttled too.
+        // (Behind a terminator the remote addr is the proxy's; real-IP trust
+        // handling is a deployment concern, same as the auth rate limiter.)
+        String clientIp = delivery.clientIp() == null ? "" : delivery.clientIp().trim();
+        if (!clientIp.isBlank() && !rateLimiter.tryAcquire("ip:" + clientIp)) {
+            throw new TrigridException(ErrorCode.RATE_LIMITED);
+        }
+
         JsonNode payload;
         if (isGet) {
             payload = queryNode.deepCopy();
@@ -218,7 +246,13 @@ public class WebhookIngestionService {
                 throw new TrigridException(ErrorCode.WEBHOOK_SIGNATURE_INVALID);
             }
         } catch (TrigridException ex) {
-            recordFailure.accept(ex);
+            // Best-effort history recording must never replace the real error.
+            try {
+                recordFailure.accept(ex);
+            } catch (RuntimeException recordFailureEx) {
+                log.warn("webhook failure recording failed errorType={}",
+                        recordFailureEx.getClass().getSimpleName());
+            }
             throw ex;
         }
 

@@ -1,3 +1,5 @@
+> **Status:** Original design document (written before implementation). Where this conflicts with the shipped code — e.g. Redis/Kafka, which the v1.0 deployment deliberately does not use — the README architecture section and docs/PHASE12_IMPLEMENTATION.md are authoritative.
+
 # Trigrid — Workflow Engine Design
 
 > **Build once. Automate everything.**

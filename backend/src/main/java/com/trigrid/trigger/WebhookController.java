@@ -47,7 +47,8 @@ public class WebhookController {
                         "POST", body, request.getContentType(), eventId,
                         request.getHeader("X-Trigrid-Timestamp"),
                         request.getHeader("X-Trigrid-Signature"),
-                        collectHeaders(request), queryObject(request), request.getQueryString()));
+                        collectHeaders(request), queryObject(request), request.getQueryString(),
+                        request.getRemoteAddr()));
         return respond(result);
     }
 
@@ -61,7 +62,8 @@ public class WebhookController {
                         "GET", new byte[0], request.getContentType(), eventId,
                         request.getHeader("X-Trigrid-Timestamp"),
                         request.getHeader("X-Trigrid-Signature"),
-                        collectHeaders(request), queryObject(request), request.getQueryString()));
+                        collectHeaders(request), queryObject(request), request.getQueryString(),
+                        request.getRemoteAddr()));
         return respond(result);
     }
 

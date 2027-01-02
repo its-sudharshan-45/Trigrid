@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
+import { formatDate } from '../../../lib/formatDate';
 import {
   cancelExecution,
   formatDuration,
@@ -19,19 +20,6 @@ import type { ExecutionAttempt, ExecutionDetail, ExecutionLog, StepAttempt } fro
 import { ExecutionStatusBadge, isTerminalExecutionStatus } from '../components/ExecutionStatusBadge';
 
 const POLL_INTERVAL_MS = 3000;
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-function formatDate(value?: string): string {
-  if (!value) {
-    return '—';
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
 
 function prettyJson(value: unknown): string {
   if (value === undefined || value === null) {
@@ -127,14 +115,18 @@ export function ExecutionDetailPage() {
     return () => {
       active = false;
     };
-  }, [executionId, detail?.id, levelFilter]);
+    // reloadKey (poll + manual Refresh) must be a dependency: detail.id never
+    // changes, so logs previously froze until the level filter changed.
+  }, [executionId, detail?.id, levelFilter, reloadKey]);
 
   useEffect(() => {
     if (detail === null || isTerminalExecutionStatus(detail.status)) {
       return undefined;
     }
     const timer = window.setInterval(() => {
-      setReloadKey((value) => value + 1);
+      if (!document.hidden) {
+        setReloadKey((value) => value + 1);
+      }
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [detail?.status]);

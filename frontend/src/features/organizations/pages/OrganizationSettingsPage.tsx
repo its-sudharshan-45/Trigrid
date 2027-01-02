@@ -15,7 +15,6 @@ export function OrganizationSettingsPage() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user);
   const setOrganizations = useOrganizationStore((state) => state.setOrganizations);
-  const organizations = useOrganizationStore((state) => state.organizations);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +63,11 @@ export function OrganizationSettingsPage() {
       });
       setName(updated.name);
       setSuccess('Organization settings saved.');
+      // Read the latest list at completion time, not the render-captured one:
+      // the list may have changed while the request was in flight.
       setOrganizations(
-        organizations.map((org) => (org.id === updated.id ? { ...org, ...updated } : org)),
+        useOrganizationStore.getState().organizations
+          .map((org) => (org.id === updated.id ? { ...org, ...updated } : org)),
       );
     } catch (err) {
       setError(extractApiError(err).message);
@@ -82,7 +84,9 @@ export function OrganizationSettingsPage() {
     setError(null);
     try {
       await deleteOrganization(organizationId);
-      setOrganizations(organizations.filter((org) => org.id !== organizationId));
+      setOrganizations(
+        useOrganizationStore.getState().organizations.filter((org) => org.id !== organizationId),
+      );
       navigate('/organizations', { replace: true });
     } catch (err) {
       setError(extractApiError(err).message);

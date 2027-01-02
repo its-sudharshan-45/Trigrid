@@ -162,12 +162,16 @@ mvn verify      # unit + Testcontainers integration tests + JaCoCo report
 cd frontend
 npm run typecheck   # strict TypeScript (tsc --noEmit)
 npm test            # Vitest + React Testing Library (unit/component)
-npm run check:api   # regenerate OpenAPI types and fail on drift
+npm run check:api   # verify committed schema.d.ts matches openapi.json (regen: npm run gen:api)
 npm run build       # production build (typecheck + Vite)
 npm run test:e2e    # Playwright smoke against a deployed stack (see below)
 ```
 
 ### Browser smoke test (production shape)
+The frontend container proxies same-origin `/api/` to the backend, so the
+prod compose stack is self-contained. It publishes on
+`TRIGRID_FRONTEND_PORT` (default 80); set it to `8080` in `.env.prod` to match
+the Playwright default, or override `E2E_BASE_URL`.
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 cd frontend && npm run test:e2e     # E2E_BASE_URL env var overrides http://localhost:8080
@@ -186,7 +190,9 @@ Nothing deploys automatically: CI only builds and tests.
 ```bash
 cp .env.example .env.prod   # fill secrets; chmod 600
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-curl -f http://<backend>/actuator/health   # → {"status":"UP"}
+# Backend port is network-internal only; probe it inside the stack:
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec backend \
+  wget -qO- http://127.0.0.1:8080/actuator/health   # → {"status":"UP"}
 ```
 
 ## Documentation
@@ -206,5 +212,7 @@ curl -f http://<backend>/actuator/health   # → {"status":"UP"}
 Documented in full in the Phase 12 security review / implementation report.
 Headlines: access-token-only sessions (30-minute tokens, no refresh flow);
 Slack OAuth without PKCE; in-process rate limiting (single-instance v1.0);
-DELAY/NOTIFICATION node handlers and connector triggers are not implemented;
+the DELAY node handler (needs durable WAITING execution support) and connector
+triggers are not implemented — DELAY nodes validate and save but fail at
+runtime with ACTION_NOT_SUPPORTED;
 a few list endpoints remain unpaged (bounded by owner/organization).
