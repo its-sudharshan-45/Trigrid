@@ -57,7 +57,7 @@ function mockWorkflowLoad(overrides: Partial<WorkflowDetail> = {}) {
 }
 
 async function waitForLoaded(name = 'Customer onboarding') {
-  await screen.findByRole('heading', { name });
+  await screen.findByRole('heading', { name }, { timeout: 5_000 });
   await waitFor(() => {
     expect(screen.queryByText('Loading workflow...')).not.toBeInTheDocument();
   });

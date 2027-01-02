@@ -46,7 +46,10 @@ export function RunWorkflowDialog({ isDirty, onClose, onRun }: RunWorkflowDialog
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
       role="presentation"
-      onClick={onClose}
+      // While a run is in flight the backdrop must not close the dialog:
+      // the Close button is disabled for the same reason, and the
+      // result/error would otherwise land in an unmounted component.
+      onClick={running ? undefined : onClose}
     >
       <div
         role="dialog"
@@ -54,6 +57,11 @@ export function RunWorkflowDialog({ isDirty, onClose, onRun }: RunWorkflowDialog
         aria-label="Run workflow"
         className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-xl"
         onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !running) {
+            onClose();
+          }
+        }}
       >
         <h2 className="text-lg font-semibold text-white">Run workflow</h2>
         <p className="mt-1 text-sm text-slate-400">

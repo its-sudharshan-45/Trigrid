@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
+import { formatDate } from '../../../lib/formatDate';
 import { listWorkflows, rotateWebhookSecret, rotateWebhookToken } from '../api/workflowApi';
 import type {
   CreatedWorkflow,
@@ -34,15 +35,7 @@ const TRIGGER_LABELS: Record<WorkflowTriggerType, string> = {
   APP_EVENT: 'App event',
 };
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
 
 type CreatedNotice = {
   name: string;

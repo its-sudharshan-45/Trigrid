@@ -11,7 +11,6 @@ export type ChangePasswordInput = components['schemas']['ChangePasswordRequest']
 type LoginEnvelope = components['schemas']['ApiResponseLoginResponse'];
 type RegisterEnvelope = components['schemas']['ApiResponseRegisterResponse'];
 type UserEnvelope = components['schemas']['ApiResponseUserResponse'];
-type AuthUserEnvelope = components['schemas']['ApiResponseAuthUserResponse'];
 
 const roleSchema: z.ZodType<AuthUserRole> = z.enum(['USER', 'ADMIN']);
 
@@ -95,12 +94,6 @@ export async function loginAccount(input: LoginAccountInput): Promise<LoginResul
     accessToken: parsed.data.accessToken,
     user: toAuthUser(parsed.data.user),
   };
-}
-
-export async function getCurrentAccount(): Promise<AuthUser> {
-  const response = await apiClient.get<AuthUserEnvelope>('/auth/me');
-  const parsed = userResponseSchema.parse(response.data);
-  return toAuthUser(parsed.data);
 }
 
 export async function updateAccountProfile(input: UpdateProfileInput): Promise<AuthUser> {

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
+import { formatDate } from '../../../lib/formatDate';
 import type { ApiErrorInfo } from '../../../lib/apiErrors';
 import { AUDIT_ACTION_TYPES, AUDIT_RESOURCE_TYPES, getAuditEvent, listActivity } from '../api/activityApi';
 import type {
@@ -41,19 +42,6 @@ const RESOURCE_OPTIONS: { value: AuditResourceType | 'ALL'; label: string }[] = 
       .join(' '),
   })),
 ];
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-function formatDate(value?: string): string {
-  if (!value) {
-    return '—';
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
 
 function toIsoInstant(value: string): string | undefined {
   if (!value) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -118,6 +118,21 @@ export function WorkflowEditorPage() {
   const [unsavedDialogOpen, setUnsavedDialogOpen] = useState(false);
   const [runDialogOpen, setRunDialogOpen] = useState(false);
 
+  // Router reuses this component across workflowId changes, so async
+  // save/activate/deactivate completions must not apply to a different
+  // workflow than the one they started for.
+  const activeWorkflowIdRef = useRef<string | null>(null);
+  activeWorkflowIdRef.current = workflow?.id ?? workflowId ?? null;
+
+  // The editor store is a module singleton: clear the previous workflow's
+  // graph when leaving the editor so it cannot flash into the next mount
+  // (or survive into the next user's session after a 401).
+  useEffect(() => {
+    return () => {
+      resetGraph();
+    };
+  }, [resetGraph]);
+
   useEffect(() => {
     if (workflowId === undefined || workflowId === '') {
       resetGraph();
@@ -224,6 +239,7 @@ export function WorkflowEditorPage() {
     setNotice(null);
     snapshotState.clearNodeErrors();
 
+    const savingWorkflowId = workflow.id;
     try {
       const updated = await updateWorkflow(workflow.id, {
         name: workflow.name,
@@ -232,6 +248,9 @@ export function WorkflowEditorPage() {
         definition,
       });
 
+      if (activeWorkflowIdRef.current !== savingWorkflowId) {
+        return;
+      }
       setWorkflow(
         toEditorWorkflow({
           id: updated.id,
@@ -262,7 +281,9 @@ export function WorkflowEditorPage() {
       latestState.clearNodeErrors();
       setNotice(`Workflow saved as version ${updated.latestVersion}.`);
     } catch (error: unknown) {
-      setEditorError(applyValidationErrors(error));
+      if (activeWorkflowIdRef.current === savingWorkflowId) {
+        setEditorError(applyValidationErrors(error));
+      }
     } finally {
       setIsSaving(false);
     }
@@ -284,14 +305,22 @@ export function WorkflowEditorPage() {
     setNotice(null);
     useEditorStore.getState().clearNodeErrors();
 
+    const activatingWorkflowId = workflow.id;
     try {
       const result = await activateWorkflow(workflow.id);
+      if (activeWorkflowIdRef.current !== activatingWorkflowId) {
+        return;
+      }
       setWorkflow((current) =>
-        current === null ? current : { ...current, status: result.status },
+        current === null || current.id !== activatingWorkflowId
+          ? current
+          : { ...current, status: result.status },
       );
       setNotice(activationNotice(result));
     } catch (error: unknown) {
-      setEditorError(applyValidationErrors(error));
+      if (activeWorkflowIdRef.current === activatingWorkflowId) {
+        setEditorError(applyValidationErrors(error));
+      }
     } finally {
       setStatusAction(null);
     }
@@ -311,14 +340,22 @@ export function WorkflowEditorPage() {
     setEditorError(null);
     setNotice(null);
 
+    const deactivatingWorkflowId = workflow.id;
     try {
       const result = await deactivateWorkflow(workflow.id);
+      if (activeWorkflowIdRef.current !== deactivatingWorkflowId) {
+        return;
+      }
       setWorkflow((current) =>
-        current === null ? current : { ...current, status: result.status },
+        current === null || current.id !== deactivatingWorkflowId
+          ? current
+          : { ...current, status: result.status },
       );
       setNotice('Workflow deactivated.');
     } catch (error: unknown) {
-      setEditorError({ message: extractApiError(error).message, details: [] });
+      if (activeWorkflowIdRef.current === deactivatingWorkflowId) {
+        setEditorError({ message: extractApiError(error).message, details: [] });
+      }
     } finally {
       setStatusAction(null);
     }

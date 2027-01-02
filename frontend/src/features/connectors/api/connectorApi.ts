@@ -92,19 +92,9 @@ export async function listConnectedAccounts(provider?: string): Promise<Connecte
   return accountListResponseSchema.parse(response.data).data;
 }
 
-export async function getConnectedAccount(id: string): Promise<ConnectedAccount> {
-  const response = await apiClient.get<unknown>(`/connected-accounts/${encodeURIComponent(id)}`);
-  return accountResponseSchema.parse(response.data).data;
-}
-
 export async function testConnectedAccount(id: string): Promise<ConnectedAccount> {
   const response = await apiClient.post<unknown>(`/connected-accounts/${encodeURIComponent(id)}/test`);
   return accountResponseSchema.parse(response.data).data;
-}
-
-export async function reconnectConnectedAccount(id: string): Promise<AuthorizeResult> {
-  const response = await apiClient.post<unknown>(`/connected-accounts/${encodeURIComponent(id)}/reconnect`);
-  return authorizeResponseSchema.parse(response.data).data;
 }
 
 export async function disconnectConnectedAccount(id: string): Promise<void> {

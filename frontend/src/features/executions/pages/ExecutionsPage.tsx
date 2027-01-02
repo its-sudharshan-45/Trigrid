@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { extractApiError } from '../../../lib/apiErrors';
+import { formatDate } from '../../../lib/formatDate';
 import { formatDuration, listExecutions } from '../api/executionApi';
 import type {
   ExecutionPagination,
@@ -24,19 +25,6 @@ const STATUS_OPTIONS: { value: ExecutionStatus | 'ALL'; label: string }[] = [
   { value: 'FAILED', label: 'Failed' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-function formatDate(value?: string): string {
-  if (!value) {
-    return '—';
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
 
 export function ExecutionsPage() {
   const [statusFilter, setStatusFilter] = useState<ExecutionStatus | 'ALL'>('ALL');
@@ -87,7 +75,10 @@ export function ExecutionsPage() {
     const hasActive = items.some((e) => ['PENDING', 'RUNNING', 'RETRYING'].includes(e.status));
     if (!hasActive && items.length > 0) return undefined;
     const timer = window.setInterval(() => {
-      setReloadKey((value) => value + 1);
+      // Background tabs should not keep polling (and refetching) on a timer.
+      if (!document.hidden) {
+        setReloadKey((value) => value + 1);
+      }
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [items]);

@@ -15,10 +15,29 @@ const SECTION_ICON_CLASSES: Record<NodePaletteSectionId, string> = {
 
 export function NodePalette() {
   const triggerExists = useEditorStore((state) => hasTriggerNode(state.nodes));
+  const nodeCount = useEditorStore((state) => state.nodes.length);
+  const addNode = useEditorStore((state) => state.addNode);
 
-  function handleDragStart(event: DragEvent<HTMLDivElement>, nodeType: WorkflowNodeType) {
+  function handleDragStart(event: DragEvent<HTMLButtonElement>, nodeType: WorkflowNodeType) {
     event.dataTransfer.setData(NODE_DRAG_MIME, nodeType);
     event.dataTransfer.effectAllowed = 'copy';
+  }
+
+  // Keyboard/switch activation adds the node at a cascading default position;
+  // drag-and-drop remains the pointer path. Without this, non-drag users
+  // could not add nodes at all (the items were unfocusable divs).
+  function handleActivate(item: { type: WorkflowNodeType; label: string }, disabled: boolean) {
+    if (disabled) {
+      return;
+    }
+    addNode({
+      type: item.type,
+      label: item.label,
+      position: {
+        x: 80 + (nodeCount % 4) * 240,
+        y: 80 + Math.floor(nodeCount / 4) * 160,
+      },
+    });
   }
 
   return (
@@ -58,22 +77,24 @@ export function NodePalette() {
               <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {section.items.map((item) => (
                   <li key={item.type}>
-                    <div
+                    <button
+                      type="button"
                       draggable={!triggersDisabled}
                       onDragStart={
                         triggersDisabled
                           ? undefined
                           : (event) => handleDragStart(event, item.type)
                       }
+                      onClick={() => handleActivate(item, triggersDisabled)}
                       aria-disabled={triggersDisabled || undefined}
                       data-testid={`palette-item-${item.type}`}
                       title={
                         triggersDisabled
                           ? 'Only one trigger is allowed per workflow'
-                          : 'Drag onto the canvas to add'
+                          : 'Drag onto the canvas, or press Enter to add'
                       }
                       className={[
-                        'group flex items-start gap-2.5 rounded-xl border px-3 py-2.5 transition',
+                        'group flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400',
                         triggersDisabled
                           ? 'cursor-not-allowed border-slate-800/80 bg-slate-950/30 opacity-50'
                           : 'cursor-grab border-slate-700/80 bg-slate-950/60 hover:border-cyan-500/50 hover:bg-slate-900 active:cursor-grabbing',
@@ -104,7 +125,7 @@ export function NodePalette() {
                         <circle cx="5" cy="13" r="1.25" />
                         <circle cx="11" cy="13" r="1.25" />
                       </svg>
-                    </div>
+                    </button>
                   </li>
                 ))}
               </ul>

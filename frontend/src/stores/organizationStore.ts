@@ -72,14 +72,6 @@ export const useOrganizationStore = create<OrganizationState>((set) => ({
   },
 }));
 
-export function activeOrganizationRole(
-  organizations: OrganizationSummary[],
-  activeOrganizationId: string | null,
-): OrganizationRole | null {
-  const org = organizations.find((candidate) => candidate.id === activeOrganizationId);
-  return org?.role ?? null;
-}
-
 export function canManageMembers(role: OrganizationRole | null): boolean {
   return role === 'OWNER' || role === 'ADMIN';
 }

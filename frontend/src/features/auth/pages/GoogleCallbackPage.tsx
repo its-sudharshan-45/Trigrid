@@ -38,11 +38,20 @@ export function GoogleCallbackPage() {
 
     loginWithGoogle(accessToken)
       .then((result) => {
+        // The user may have left via "Back to sign in" while the exchange was
+        // in flight; don't yank them to the dashboard from wherever they are.
+        // (An effect-cleanup flag is not usable here: StrictMode remounts
+        // would cancel the one exchange startedRef allows.)
+        if (window.location.pathname !== '/auth/callback') {
+          return;
+        }
         setSession(result.accessToken, result.user);
         navigate('/dashboard', { replace: true });
       })
       .catch((requestError: unknown) => {
-        setError(extractApiError(requestError).message);
+        if (window.location.pathname === '/auth/callback') {
+          setError(extractApiError(requestError).message);
+        }
       });
   }, [navigate, setSession]);
 
