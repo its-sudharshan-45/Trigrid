@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
@@ -28,7 +29,7 @@ public interface ExecutionTaskRepository extends JpaRepository<ExecutionTask, UU
     List<ExecutionTask> claimDue(@Param("now") Instant now, @Param("limit") int limit);
 
     @Query("select t from ExecutionTask t where t.status = 'CLAIMED' and t.leaseExpiresAt < :cutoff")
-    List<ExecutionTask> findExpiredClaims(@Param("cutoff") Instant cutoff);
+    List<ExecutionTask> findExpiredClaims(@Param("cutoff") Instant cutoff, Pageable pageable);
 
     @Modifying
     @Query("update ExecutionTask t set t.status='CANCELLED' where t.executionId=:id and t.status in ('PENDING','CLAIMED')")

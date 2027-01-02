@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -66,7 +67,10 @@ public class GoogleAuthService {
         this.clock = clock;
         this.supabaseUrl = deriveSupabaseUrl(configuredUrl, environment.getProperty("spring.datasource.username"));
         this.anonKey = anonKey == null ? "" : anonKey.trim();
-        this.restClient = isEnabled() ? RestClient.builder().baseUrl(this.supabaseUrl).build() : null;
+        this.restClient = isEnabled() ? RestClient.builder()
+                .baseUrl(this.supabaseUrl)
+                .requestFactory(googleAuthRequestFactory())
+                .build() : null;
     }
 
     static String deriveSupabaseUrl(String configuredUrl, String datasourceUsername) {
@@ -99,6 +103,13 @@ public class GoogleAuthService {
         JsonNode supabaseUser = fetchSupabaseUser(accessToken.trim());
         String email = supabaseUser.path("email").asText("").trim().toLowerCase(Locale.ROOT);
         if (email.isEmpty() || !email.contains("@")) {
+            throw new TrigridException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        // Never link a pre-existing local account to an identity whose email is
+        // positively unverified: whoever controls that Supabase session could
+        // otherwise sign in as the victim's password account.
+        if (!isEmailVerified(supabaseUser)) {
+            log.warn("Google login rejected: unverified email claim");
             throw new TrigridException(ErrorCode.INVALID_CREDENTIALS);
         }
         String fullName = displayName(supabaseUser, email);
@@ -175,6 +186,47 @@ public class GoogleAuthService {
         }
         name = name.trim();
         return name.length() < 2 ? "Trigrid User" : (name.length() > 120 ? name.substring(0, 120) : name);
+    }
+
+    /**
+     * Conservative verification check against the Supabase GoTrue user object.
+     * Returns false only on positive evidence the email is unverified: an
+     * explicit {@code email_verified=false} (top-level or in an identity's
+     * {@code identity_data}). Payloads carrying no verification fields at all keep
+     * the previous behavior (Google OAuth identities are verified by the
+     * provider), so legitimate Google sign-ins are unaffected.
+     */
+    static boolean isEmailVerified(JsonNode supabaseUser) {
+        JsonNode confirmedAt = supabaseUser.path("email_confirmed_at");
+        if (confirmedAt.isTextual() && !confirmedAt.asText().isBlank()) {
+            return true;
+        }
+        JsonNode topLevel = supabaseUser.path("email_verified");
+        if (topLevel.isBoolean()) {
+            return topLevel.asBoolean();
+        }
+        JsonNode identities = supabaseUser.path("identities");
+        boolean sawUnverified = false;
+        if (identities.isArray()) {
+            for (JsonNode identity : identities) {
+                JsonNode verified = identity.path("identity_data").path("email_verified");
+                if (verified.isBoolean() && verified.asBoolean()) {
+                    return true;
+                }
+                if (verified.isBoolean()) {
+                    sawUnverified = true;
+                }
+            }
+        }
+        // Identities exist but none positively verified the email.
+        return !sawUnverified;
+    }
+
+    private static SimpleClientHttpRequestFactory googleAuthRequestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(5_000);
+        return factory;
     }
 
     private static String text(JsonNode node, String field) {

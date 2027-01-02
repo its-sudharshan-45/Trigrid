@@ -207,10 +207,16 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
             return t;
         });
         // Separate pool: parallel branch threads block on action futures, so sharing
-        // actionExecutor here could starve the pool and deadlock.
+        // actionExecutor here could starve the pool and deadlock. A cached pool
+        // (rather than a fixed one) is required because a branch may itself
+        // contain a nested CONTROL_PARALLEL whose branches are submitted to
+        // this same executor: with a fixed pool every thread could be a
+        // waiting outer branch and the nested branches would never run.
+        // Thread growth stays bounded in practice by the branch cap
+        // (maxParallelBranches) per parallel node and the worker thread count
+        // of concurrently running executions.
         java.util.concurrent.atomic.AtomicInteger pCounter = new java.util.concurrent.atomic.AtomicInteger();
-        int pThreads = Math.max(1, this.advanced.parallelWorkerThreads());
-        this.parallelExecutor = Executors.newFixedThreadPool(pThreads, r -> {
+        this.parallelExecutor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "trigrid-parallel-" + pCounter.incrementAndGet());
             t.setDaemon(true);
             return t;
@@ -798,6 +804,7 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
         Map<Integer, NodeOutcome> outcomes = new HashMap<>();
         boolean failFast = "FAIL_FAST".equals(failurePolicy);
         boolean stop = false;
+        int waitSlices = 0;
         while (!stop && outcomes.size() < tasks.size()) {
             boolean progressed = false;
             for (BranchTask task : tasks) {
@@ -832,17 +839,51 @@ public class ExecutionEngineImpl implements ExecutionEngine, ExecutionJobConsume
                 break;
             }
             if (!progressed) {
-                if (isCancellationRequested(run.executionId)) {
-                    futures.values().forEach(f -> f.cancel(true));
-                    outcomes.put(-1, NodeOutcome.cancelled());
+                // Block briefly on a pending branch instead of sleep-polling
+                // every 2 ms (which also issued a cancellation DB query per
+                // iteration). Cancellation/deadline are re-checked at most
+                // every ~300 ms of waiting.
+                BranchTask pendingTask = null;
+                for (BranchTask task : tasks) {
+                    if (!outcomes.containsKey(task.index())) {
+                        pendingTask = task;
+                        break;
+                    }
+                }
+                if (pendingTask == null) {
                     break;
                 }
                 try {
-                    Thread.sleep(2);
+                    NodeOutcome outcome = futures.get(pendingTask.index()).get(100, TimeUnit.MILLISECONDS);
+                    outcomes.put(pendingTask.index(), outcome);
+                    if (failFast && outcome.kind() != OutcomeKind.SUCCESS) {
+                        futures.values().forEach(f -> f.cancel(true));
+                        stop = true;
+                    }
+                } catch (java.util.concurrent.TimeoutException ex) {
+                    waitSlices++;
+                    if (waitSlices % 3 == 0
+                            && (clock.instant().isAfter(run.deadline)
+                                    || isCancellationRequested(run.executionId))) {
+                        futures.values().forEach(f -> f.cancel(true));
+                        outcomes.put(-1, NodeOutcome.cancelled());
+                        break;
+                    }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     futures.values().forEach(f -> f.cancel(true));
                     break;
+                } catch (ExecutionException ex) {
+                    log.error("Parallel branch failed unexpectedly executionId={} branch={} errorType={}",
+                            run.executionId, pendingTask.key(),
+                            ex.getCause() == null ? "?" : ex.getCause().getClass().getSimpleName());
+                    outcomes.put(pendingTask.index(), new NodeOutcome(OutcomeKind.FAILED_TERMINAL,
+                            pendingTask.entry(), INTERNAL_ERROR,
+                            "Parallel branch failed unexpectedly.", FailureKind.UNKNOWN, null, 1));
+                    if (failFast) {
+                        futures.values().forEach(f -> f.cancel(true));
+                        stop = true;
+                    }
                 }
             }
         }

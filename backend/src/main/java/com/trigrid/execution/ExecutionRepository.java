@@ -48,18 +48,7 @@ public interface ExecutionRepository extends JpaRepository<Execution, UUID>, Jpa
               and e.createdAt < :cutoff
             order by e.createdAt asc
             """)
-    java.util.List<Execution> findStalePending(@Param("cutoff") Instant cutoff);
-
-    @Query("""
-            select e
-            from Execution e
-            where e.status in (
-                  com.trigrid.execution.ExecutionStatus.RUNNING,
-                  com.trigrid.execution.ExecutionStatus.RETRYING
-              )
-              and e.startedAt < :cutoff
-            """)
-    java.util.List<Execution> findTimedOut(@Param("cutoff") Instant cutoff);
+    java.util.List<Execution> findStalePending(@Param("cutoff") Instant cutoff, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Execution e where e.id = :id")
@@ -71,7 +60,7 @@ public interface ExecutionRepository extends JpaRepository<Execution, UUID>, Jpa
               and e.nextRetryAt is not null and e.nextRetryAt <= :now
             order by e.nextRetryAt asc
             """)
-    java.util.List<Execution> findDueRetries(@Param("now") Instant now);
+    java.util.List<Execution> findDueRetries(@Param("now") Instant now, Pageable pageable);
 
     @Query("""
             select e from Execution e
@@ -79,7 +68,7 @@ public interface ExecutionRepository extends JpaRepository<Execution, UUID>, Jpa
               and (e.leaseExpiresAt is null or e.leaseExpiresAt < :now)
             order by e.updatedAt asc
             """)
-    java.util.List<Execution> findExpiredLeaseRunning(@Param("now") Instant now);
+    java.util.List<Execution> findExpiredLeaseRunning(@Param("now") Instant now, Pageable pageable);
 
     String OWNER_EXISTS = """
             exists (select 1 from Workflow w where w.id = e.workflowId

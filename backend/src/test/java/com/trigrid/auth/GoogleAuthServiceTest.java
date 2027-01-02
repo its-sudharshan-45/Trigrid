@@ -47,4 +47,21 @@ class GoogleAuthServiceTest {
         assertThat(enabled.isEnabled()).isTrue();
         assertThat(enabled.config().supabaseUrl()).isEqualTo("https://abcdefghijklmnopqrst.supabase.co");
     }
+
+    @Test
+    void unverifiedEmailClaimsAreRejected() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        assertThat(GoogleAuthService.isEmailVerified(mapper.readTree("""
+                {"email":"a@b.co","identities":[{"identity_data":{"email_verified":false}}]}""")))
+                .isFalse();
+        assertThat(GoogleAuthService.isEmailVerified(mapper.readTree("""
+                {"email":"a@b.co","email_verified":false}"""))).isFalse();
+        assertThat(GoogleAuthService.isEmailVerified(mapper.readTree("""
+                {"email":"a@b.co","email_confirmed_at":"2026-01-01T00:00:00Z"}"""))).isTrue();
+        assertThat(GoogleAuthService.isEmailVerified(mapper.readTree("""
+                {"email":"a@b.co","identities":[{"identity_data":{"email_verified":true}}]}""")))
+                .isTrue();
+        assertThat(GoogleAuthService.isEmailVerified(mapper.readTree("""
+                {"email":"a@b.co"}"""))).isTrue();
+    }
 }
